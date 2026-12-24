@@ -111,6 +111,46 @@ async function main() {
     failures++;
   }
 
+  // 4) MRR/ARR real: activar la suscripción de esta org con un plan conocido
+  const businessPlan = await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/plans?key=eq.business&select=id,price_usd`, { headers: svcHeaders }).then((r) => r.json());
+  await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/subscriptions?organization_id=eq.${orgId}`, {
+    method: "PATCH",
+    headers: svcHeaders,
+    body: JSON.stringify({ status: "active", plan_id: businessPlan[0].id }),
+  });
+  const subsRes = await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/subscriptions?select=organization_id,status,created_at,plans(price_usd)`, { headers: svcHeaders }).then((r) => r.json());
+  const activeSubs = subsRes.filter((s) => s.status === "active");
+  const mrr = activeSubs.reduce((sum, s) => sum + Number(s.plans?.price_usd ?? 0), 0);
+  const thisOrgIsActive = subsRes.some((s) => s.organization_id === orgId && s.status === "active");
+  console.log(`\nsuscripción de esta org activa con plan Business: ${thisOrgIsActive}`);
+  console.log(`MRR agregado (incluye esta org, $${businessPlan[0].price_usd}): $${mrr}`);
+  if (!thisOrgIsActive) {
+    console.error("FAIL: la suscripción de esta org no quedó 'active' tras el update");
+    failures++;
+  }
+  if (mrr < Number(businessPlan[0].price_usd)) {
+    console.error("FAIL: el MRR agregado no incluye el precio del plan Business de esta org");
+    failures++;
+  }
+
+  // 5) churn real: una suscripción creada hace 31 días y cancelada SÍ cuenta como elegible+churned
+  const thirtyOneDaysAgo = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString();
+  await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/subscriptions?organization_id=eq.${orgId}`, {
+    method: "PATCH",
+    headers: svcHeaders,
+    body: JSON.stringify({ status: "canceled", created_at: thirtyOneDaysAgo }),
+  });
+  const subsAfterCancel = await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/subscriptions?select=organization_id,status,created_at`, { headers: svcHeaders }).then((r) => r.json());
+  const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+  const eligible = subsAfterCancel.filter((s) => Date.now() - new Date(s.created_at).getTime() >= THIRTY_DAYS_MS);
+  const churned = eligible.filter((s) => s.status === "canceled");
+  const thisOrgEligibleAndChurned = eligible.some((s) => s.organization_id === orgId) && churned.some((s) => s.organization_id === orgId);
+  console.log(`churn real: ${churned.length} de ${eligible.length} suscripciones elegibles (30+ días) están canceladas`);
+  if (!thisOrgEligibleAndChurned) {
+    console.error("FAIL: la suscripción cancelada de 31 días no se contó como elegible+churned");
+    failures++;
+  }
+
   console.log("\n--- cleanup ---");
   const delOrg = await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/organizations?id=eq.${orgId}`, { method: "DELETE", headers: svcHeaders });
   console.log("delete org:", delOrg.status);
