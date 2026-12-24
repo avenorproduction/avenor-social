@@ -38,7 +38,11 @@ export type AutonomyRules = z.infer<typeof autonomyRulesSchema>;
 export const brandDnaSchema = z.object({
   name: z.string().min(1),
   website: z.string().url().nullable().default(null),
-  industry: z.enum(["real_estate"]).default("real_estate"), // más rubros se suman acá a medida que haya Industry Packs nuevos
+  // Texto libre, no un enum cerrado (decisión 2026-12-24: SaaS genérico por
+  // rubro, no atado a "Industry Packs" previos) — ningún agente real tiene
+  // lógica específica de inmobiliaria hardcodeada, así que no hace falta
+  // restringir los valores válidos acá.
+  industry: z.string().min(1).default("real_estate"),
   location: z.string().nullable().default(null),
   productsAndServices: z.string().nullable().default(null),
   targetAudience: z.string().nullable().default(null),

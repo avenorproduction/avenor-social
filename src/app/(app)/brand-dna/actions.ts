@@ -38,6 +38,12 @@ export async function saveBrandDna(input: unknown) {
   });
   if (versionError) return { ok: false as const, error: versionError.message };
 
+  // `brands.industry` es la columna estructural real (sin un enum cerrado
+  // desde 2026-12-24 — SaaS genérico por rubro); se mantiene sincronizada
+  // con lo que el usuario carga acá, en `brand_profiles.data.industry`.
+  const { error: industryError } = await supabase.from("brands").update({ industry: parsed.data.industry }).eq("id", brand.id);
+  if (industryError) return { ok: false as const, error: industryError.message };
+
   revalidatePath("/brand-dna");
   return { ok: true as const };
 }

@@ -26,4 +26,15 @@ describe("brandDnaSchema", () => {
     expect(result.forbiddenWords).toEqual([]);
     expect(result.industry).toBe("real_estate");
   });
+
+  it("acepta cualquier rubro, no solo real_estate — SaaS genérico (decisión 2026-12-24)", () => {
+    const result = brandDnaSchema.safeParse({ name: "La Parrilla de Juan", industry: "gastronomy" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.industry).toBe("gastronomy");
+  });
+
+  it("rechaza un rubro vacío (sigue exigiendo un valor real, no un string vacío)", () => {
+    const result = brandDnaSchema.safeParse({ name: "Capisto", industry: "" });
+    expect(result.success).toBe(false);
+  });
 });

@@ -8,6 +8,11 @@ import { brandDnaSchema, type BrandDNA } from "@/lib/schemas/brand-dna";
 import { saveBrandDna, updateAutonomyLevel } from "./actions";
 
 const CONTENT_KINDS = ["post", "story", "carousel", "reel"] as const;
+const INDUSTRY_SUGGESTIONS = [
+  { key: "real_estate", label: "Inmobiliaria" },
+  { key: "gastronomy", label: "Gastronomía" },
+  { key: "ecommerce", label: "E-commerce" },
+];
 
 export function BrandDnaForm({
   initial,
@@ -91,6 +96,21 @@ export function BrandDnaForm({
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               placeholder="Capisto Bienes Raíces"
             />
+          </Field>
+          <Field label="Rubro">
+            <input
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              value={form.industry ?? ""}
+              onChange={(e) => setForm((f) => ({ ...f, industry: e.target.value }))}
+              placeholder="Cualquier rubro — inmobiliaria, gastronomía, e-commerce, lo que sea"
+            />
+            <div className="flex flex-wrap gap-1.5 pt-1.5">
+              {INDUSTRY_SUGGESTIONS.map((s) => (
+                <Button key={s.key} type="button" size="xs" variant="outline" onClick={() => setForm((f) => ({ ...f, industry: s.key }))}>
+                  {s.label}
+                </Button>
+              ))}
+            </div>
           </Field>
           <Field label="Sitio web">
             <input
