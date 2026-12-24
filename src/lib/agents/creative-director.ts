@@ -1,5 +1,7 @@
 import { generateText } from "@/lib/ai-gateway";
 import type { AnySupabaseClient } from "@/lib/supabase/types";
+import { getCreditBalance, recordUsage } from "@/lib/billing/credits";
+import { getOrgPlanKey } from "@/lib/billing/plan";
 import { creativeDirectorOutputSchema, type CreativeDirectorOutput } from "./types";
 import type { CopywriterOutput } from "./types";
 
@@ -44,10 +46,14 @@ export async function runCreativeDirector(
   ].join("\n");
 
   try {
+    const [planKey, remainingBudgetUsd] = await Promise.all([
+      getOrgPlanKey(supabase, brand.organization_id),
+      getCreditBalance(supabase, brand.organization_id),
+    ]);
     const result = await generateText({
       task: "creative-director.brief",
-      planKey: "professional",
-      remainingBudgetUsd: 1,
+      planKey,
+      remainingBudgetUsd,
       estimatedInputTokens: 400,
       maxTokens: 400, // 300 alcanzaba para headline+highlight; con layoutFamily sumado se deja margen real, no a ojo (mismo tipo de truncation que se vio en director.ts)
       system: SYSTEM_PROMPT,
@@ -68,15 +74,15 @@ export async function runCreativeDirector(
       .update({ status: "succeeded", finished_at: new Date().toISOString(), cost_usd: result.costUsd, model_used: result.model, output: parsed.data })
       .eq("id", run.id);
 
-    await supabase.from("cost_events").insert({
-      organization_id: brand.organization_id,
-      brand_id: input.brandId,
-      agent_run_id: run.id,
+    await recordUsage(supabase, {
+      organizationId: brand.organization_id,
+      brandId: input.brandId,
+      agentRunId: run.id,
       provider: result.provider,
       model: result.model,
       units: result.inputTokens + result.outputTokens,
-      unit_type: "token_in",
-      cost_usd: result.costUsd,
+      unitType: "token_in",
+      costUsd: result.costUsd,
     });
 
     return { ok: true, data: parsed.data, costUsd: result.costUsd };

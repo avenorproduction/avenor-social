@@ -1,5 +1,7 @@
 import { generateText } from "@/lib/ai-gateway";
 import type { AnySupabaseClient } from "@/lib/supabase/types";
+import { getCreditBalance, recordUsage } from "@/lib/billing/credits";
+import { getOrgPlanKey } from "@/lib/billing/plan";
 import { copywriterOutputSchema, type CopywriterInput, type CopywriterOutput } from "./types";
 
 const SYSTEM_PROMPT = `Sos el Copywriter de Avenor Social — generás copy para redes sociales de una marca real.
@@ -53,10 +55,14 @@ export async function runCopywriter(
     .join("\n");
 
   try {
+    const [planKey, remainingBudgetUsd] = await Promise.all([
+      getOrgPlanKey(supabase, brand.organization_id),
+      getCreditBalance(supabase, brand.organization_id),
+    ]);
     const result = await generateText({
       task: "copywriter.generate",
-      planKey: "professional",
-      remainingBudgetUsd: 1, // tope conservador por corrida individual — presupuesto real por organización llega en Fase 2
+      planKey,
+      remainingBudgetUsd,
       estimatedInputTokens: 500,
       maxTokens: 1024,
       system: SYSTEM_PROMPT,
@@ -83,15 +89,15 @@ export async function runCopywriter(
       })
       .eq("id", run.id);
 
-    await supabase.from("cost_events").insert({
-      organization_id: brand.organization_id,
-      brand_id: input.brandId,
-      agent_run_id: run.id,
+    await recordUsage(supabase, {
+      organizationId: brand.organization_id,
+      brandId: input.brandId,
+      agentRunId: run.id,
       provider: result.provider,
       model: result.model,
       units: result.inputTokens + result.outputTokens,
-      unit_type: "token_in",
-      cost_usd: result.costUsd,
+      unitType: "token_in",
+      costUsd: result.costUsd,
     });
 
     return { ok: true, data: parsed.data, costUsd: result.costUsd };

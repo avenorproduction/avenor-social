@@ -1,5 +1,7 @@
 import { generateText } from "@/lib/ai-gateway";
 import type { AnySupabaseClient } from "@/lib/supabase/types";
+import { getCreditBalance, recordUsage } from "@/lib/billing/credits";
+import { getOrgPlanKey } from "@/lib/billing/plan";
 import type { CopywriterOutput } from "./types";
 
 export type QcResult = { approved: true } | { approved: false; reason: string };
@@ -26,6 +28,8 @@ export async function runQualityControl(
     copy: CopywriterOutput;
   },
 ): Promise<QcResult> {
+  const { data: brand } = await supabase.from("brands").select("organization_id").eq("id", input.brandId).single();
+
   const { data: run } = await supabase
     .from("agent_runs")
     .insert({ brand_id: input.brandId, agent_key: "qc", input: { contentItemId: input.contentItemId }, status: "running", started_at: new Date().toISOString() })
@@ -44,11 +48,16 @@ export async function runQualityControl(
   }
 
   let llmVerdict: QcResult;
+  let costUsd: number | undefined;
+  let modelUsed: string | undefined;
   try {
+    const [planKey, remainingBudgetUsd] = brand
+      ? await Promise.all([getOrgPlanKey(supabase, brand.organization_id), getCreditBalance(supabase, brand.organization_id)])
+      : (["essential", 0] as const);
     const result = await generateText({
       task: "qc.review",
-      planKey: "professional",
-      remainingBudgetUsd: 0.1,
+      planKey,
+      remainingBudgetUsd,
       estimatedInputTokens: 300,
       // Bug real encontrado en vivo (no por build/lint): claude-haiku-5-5
       // emite un bloque de "extended thinking" ANTES del JSON de respuesta
@@ -67,6 +76,27 @@ export async function runQualityControl(
     });
     const parsed = JSON.parse(result.text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
     llmVerdict = parsed.approved === true ? { approved: true } : { approved: false, reason: parsed.reason || "El control de calidad no aprobó el contenido" };
+
+    // Bug real pre-existente: QC nunca había registrado su propio costo en
+    // cost_events (a diferencia de Copywriter/Creative Director/Director) —
+    // el costo de cada llamada a Haiku quedaba invisible en Dashboard/Super
+    // Admin/el ledger de créditos. Encontrado al construir el sistema real
+    // de créditos (Fase 4 ítem 1) — se necesitaba este dato para que el
+    // saldo descontara lo que QC efectivamente gasta.
+    costUsd = result.costUsd;
+    modelUsed = result.model;
+    if (brand && run) {
+      await recordUsage(supabase, {
+        organizationId: brand.organization_id,
+        brandId: input.brandId,
+        agentRunId: run.id,
+        provider: result.provider,
+        model: result.model,
+        units: result.inputTokens + result.outputTokens,
+        unitType: "token_in",
+        costUsd: result.costUsd,
+      });
+    }
   } catch (err) {
     // Fail-safe: si el paso de LLM falla (no parsea, error de red, etc.) no
     // se aprueba en automático — mejor un falso rechazo que dejar pasar algo
@@ -74,7 +104,7 @@ export async function runQualityControl(
     llmVerdict = { approved: false, reason: `El control de calidad no pudo evaluar el contenido: ${err instanceof Error ? err.message : String(err)}` };
   }
 
-  if (run) await finishRun(supabase, run.id, llmVerdict.approved ? "succeeded" : "failed", { step: "llm", ...llmVerdict });
+  if (run) await finishRun(supabase, run.id, llmVerdict.approved ? "succeeded" : "failed", { step: "llm", ...llmVerdict }, costUsd, modelUsed);
   return llmVerdict;
 }
 
@@ -101,6 +131,8 @@ async function finishRun(
   runId: string,
   status: "succeeded" | "failed",
   output: Record<string, unknown>,
+  costUsd?: number,
+  modelUsed?: string,
 ) {
-  await supabase.from("agent_runs").update({ status, finished_at: new Date().toISOString(), output }).eq("id", runId);
+  await supabase.from("agent_runs").update({ status, finished_at: new Date().toISOString(), output, cost_usd: costUsd ?? null, model_used: modelUsed ?? null }).eq("id", runId);
 }

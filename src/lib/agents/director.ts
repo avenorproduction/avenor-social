@@ -1,5 +1,7 @@
 import { generateText } from "@/lib/ai-gateway";
 import type { AnySupabaseClient } from "@/lib/supabase/types";
+import { getCreditBalance, recordUsage } from "@/lib/billing/credits";
+import { getOrgPlanKey } from "@/lib/billing/plan";
 import { directorOutputSchema, type DirectorOutput } from "./types";
 import type { BrandDNA } from "@/lib/schemas/brand-dna";
 
@@ -73,10 +75,14 @@ export async function runDirector(
   const userMessage = `Hoy es ${new Date().toISOString().slice(0, 10)}.\n\nBrandDNA:\n${describeBrandDna(dna)}`;
 
   try {
+    const [planKey, remainingBudgetUsd] = await Promise.all([
+      getOrgPlanKey(supabase, brand.organization_id),
+      getCreditBalance(supabase, brand.organization_id),
+    ]);
     const result = await generateText({
       task: "director.plan",
-      planKey: "professional",
-      remainingBudgetUsd: 1,
+      planKey,
+      remainingBudgetUsd,
       estimatedInputTokens: 500,
       // Un plan de hasta 10 items con brief detallado por item no entra en
       // 1536 tokens — se vio truncar la respuesta a mitad de un string JSON
@@ -101,16 +107,16 @@ export async function runDirector(
       .eq("id", run.id);
     await supabase.from("workflow_runs").update({ status: "succeeded", finished_at: new Date().toISOString(), context: parsed.data }).eq("id", workflowRun.id);
 
-    await supabase.from("cost_events").insert({
-      organization_id: brand.organization_id,
-      brand_id: input.brandId,
-      agent_run_id: run.id,
-      workflow_run_id: workflowRun.id,
+    await recordUsage(supabase, {
+      organizationId: brand.organization_id,
+      brandId: input.brandId,
+      agentRunId: run.id,
+      workflowRunId: workflowRun.id,
       provider: result.provider,
       model: result.model,
       units: result.inputTokens + result.outputTokens,
-      unit_type: "token_in",
-      cost_usd: result.costUsd,
+      unitType: "token_in",
+      costUsd: result.costUsd,
     });
 
     return { ok: true, data: parsed.data, costUsd: result.costUsd, workflowRunId: workflowRun.id };
