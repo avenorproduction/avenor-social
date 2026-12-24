@@ -48,3 +48,15 @@ export const directorOutputSchema = z.object({
   risks: z.array(z.string()),
 });
 export type DirectorOutput = z.infer<typeof directorOutputSchema>;
+
+/**
+ * Salida del Video Producer — docs/AI_AGENTS.md § 4. `cameraMove` es una
+ * CLAVE de `src/lib/design/camera-moves.ts`, nunca la frase en inglés
+ * armada por el LLM — el texto real que llega a Kling lo arma el código a
+ * partir de esa clave, para que sea exacto y no una paráfrasis.
+ */
+export const videoProducerOutputSchema = z.object({
+  cameraMove: z.string(),
+  reasoning: z.string(), // por qué ese movimiento encaja con el tono del post — auditable en Activity Center, no se le muestra al usuario final
+});
+export type VideoProducerOutput = z.infer<typeof videoProducerOutputSchema>;

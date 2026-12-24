@@ -23,21 +23,25 @@ export async function listRecentContent() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("content_items")
-    .select("id, kind, status, created_at, workflow_run_id, brand_items(title), content_versions(copy, version_number, content_assets(storage_key))")
+    .select("id, kind, status, created_at, workflow_run_id, brand_items(title), content_versions(copy, version_number, content_assets(storage_key, kind))")
     .eq("brand_id", brand.id)
     .order("created_at", { ascending: false })
     .limit(10);
   if (!data) return [];
 
   // URLs firmadas se generan acá (no se guardan: el storage_key es lo
-  // persistente, la firma expira) para poder mostrar el diseño en la lista.
+  // persistente, la firma expira) para poder mostrar el diseño/video en la lista.
   return Promise.all(
     data.map(async (item) => {
-      const versions = item.content_versions as unknown as { content_assets?: { storage_key: string }[] }[] | null;
-      const storageKey = versions?.[0]?.content_assets?.[0]?.storage_key;
-      if (!storageKey) return { ...item, imageUrl: null as string | null };
-      const { data: signed } = await supabase.storage.from("content-assets").createSignedUrl(storageKey, 60 * 60);
-      return { ...item, imageUrl: signed?.signedUrl ?? null };
+      const versions = item.content_versions as unknown as { content_assets?: { storage_key: string; kind: string }[] }[] | null;
+      const asset = versions?.[0]?.content_assets?.[0];
+      if (!asset) return { ...item, imageUrl: null as string | null, videoUrl: null as string | null };
+      const { data: signed } = await supabase.storage.from("content-assets").createSignedUrl(asset.storage_key, 60 * 60);
+      return {
+        ...item,
+        imageUrl: asset.kind === "image" ? (signed?.signedUrl ?? null) : null,
+        videoUrl: asset.kind === "video" ? (signed?.signedUrl ?? null) : null,
+      };
     }),
   );
 }

@@ -8,15 +8,19 @@ import { generatePost } from "./actions";
 import type { CopywriterOutput } from "@/lib/agents/types";
 
 type Qc = { approved: true } | { approved: false; reason: string };
-type Design = { imageUrl: string } | { error: string } | null;
+type Design = { imageUrl: string } | { videoUrl: string } | { error: string } | null;
 type Autonomy = { level: number; autoScheduled: boolean; gateReason?: string } | undefined;
+type Kind = "post" | "story" | "carousel" | "reel";
 
 type CatalogItem = { id: string; title: string; item_type: "product" | "property" };
+
+const KIND_LABELS: Record<Kind, string> = { post: "Post", story: "Historia", carousel: "Carrusel", reel: "Reel (video)" };
 
 export function GenerateForm({ catalogItems }: { catalogItems: CatalogItem[] }) {
   const [objective, setObjective] = useState("");
   const [brief, setBrief] = useState("");
   const [brandItemId, setBrandItemId] = useState("");
+  const [kind, setKind] = useState<Kind>("post");
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<CopywriterOutput | null>(null);
   const [cost, setCost] = useState<number | null>(null);
@@ -32,7 +36,7 @@ export function GenerateForm({ catalogItems }: { catalogItems: CatalogItem[] }) 
     setDesign(null);
     setAutonomy(undefined);
     startTransition(async () => {
-      const res = await generatePost({ objective, brief, brandItemId: brandItemId || undefined });
+      const res = await generatePost({ objective, brief, brandItemId: brandItemId || undefined, kind });
       if (res.ok) {
         setResult(res.copy);
         setCost(res.costUsd);
@@ -64,6 +68,18 @@ export function GenerateForm({ catalogItems }: { catalogItems: CatalogItem[] }) 
               </option>
             ))}
           </select>
+        ) : null}
+        <select className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+          {(Object.keys(KIND_LABELS) as Kind[]).map((k) => (
+            <option key={k} value={k}>
+              {KIND_LABELS[k]}
+            </option>
+          ))}
+        </select>
+        {kind === "reel" ? (
+          <p className="text-xs text-muted-foreground">
+            Un reel necesita un ítem del catálogo con al menos una foto real cargada (Catálogo → Agregar foto real) — el Video Producer anima esa foto, nunca inventa una.
+          </p>
         ) : null}
         <input
           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
@@ -111,6 +127,8 @@ export function GenerateForm({ catalogItems }: { catalogItems: CatalogItem[] }) 
             {design && "imageUrl" in design ? (
               // eslint-disable-next-line @next/next/no-img-element -- URL firmada de Storage, no un asset estático de Next.
               <img src={design.imageUrl} alt="Diseño generado" className="w-full max-w-xs rounded-lg border border-border" />
+            ) : design && "videoUrl" in design ? (
+              <video src={design.videoUrl} controls className="w-full max-w-xs rounded-lg border border-border" />
             ) : design && "error" in design ? (
               <p className="text-xs text-destructive">No se pudo generar el diseño: {design.error}</p>
             ) : null}

@@ -2,6 +2,7 @@ import type { AnySupabaseClient } from "@/lib/supabase/types";
 import { runCopywriter } from "@/lib/agents/copywriter";
 import { runQualityControl } from "@/lib/agents/qc";
 import { runCreativeDirector } from "@/lib/agents/creative-director";
+import { runVideoProducer } from "@/lib/agents/video-producer";
 import { buildDesignDocument } from "@/lib/design/templates";
 import { renderDesignDocument } from "@/lib/design/render";
 import { evaluateAutonomyGate } from "@/lib/agents/autonomy";
@@ -140,11 +141,76 @@ export async function runContentPipeline(supabase: AnySupabaseClient, brand: Con
     autonomyInfo = { level: brand.autonomy_level, autoScheduled: false };
   }
 
-  // El diseño solo se genera si el copy pasó QC — no tiene sentido gastar un
-  // render (ni la corrida del Creative Director) en algo que ya se rechazó.
+  // El diseño/video solo se genera si el copy pasó QC — no tiene sentido
+  // gastar un render (ni la corrida del Creative Director/Video Producer)
+  // en algo que ya se rechazó.
   let designImageUrl: string | null = null;
+  let designVideoUrl: string | null = null;
   let designError: string | null = null;
-  if (qc.approved) {
+
+  if (qc.approved && kind === "reel") {
+    // Video Producer (docs/AI_AGENTS.md § 4) — necesita una foto REAL del
+    // brand_item vinculado (decisión 2026-12-24: animar la tarjeta de
+    // diseño generada, no una foto real, no alcanza el nivel que se pedía).
+    // Sin brand_item_id o sin fotos cargadas, no hay nada real que animar
+    // — se falla con un mensaje claro en vez de simular con un placeholder.
+    if (!brandItemId) {
+      designError = "No se puede generar un reel sin un ítem del catálogo vinculado — el Video Producer necesita una foto real para animar.";
+    } else {
+      const { data: media } = await supabase
+        .from("brand_item_media")
+        .select("storage_key")
+        .eq("brand_item_id", brandItemId)
+        .eq("kind", "photo")
+        .limit(1)
+        .maybeSingle();
+      if (!media) {
+        designError = "Este ítem del catálogo todavía no tiene ninguna foto real cargada — subí una en Catálogo antes de generar un reel.";
+      } else {
+        // fal.ai rechaza URLs sin HTTPS (bug real encontrado en vivo,
+        // scripts/test-video-producer.mjs: 422 "Input must be a valid
+        // HTTPS URL or a Data URI") — Supabase self-hosted todavía corre
+        // sin TLS (docs/PROGRESS.md, pendiente). En vez de esperar ese
+        // arreglo de infraestructura, se baja la foto real del Storage
+        // propio (sin necesidad de URL pública) y se manda como data URI
+        // — forma documentada y soportada por fal.ai, no un workaround.
+        const { data: photoBlob, error: downloadError } = await supabase.storage.from("brand-media").download(media.storage_key);
+        if (downloadError || !photoBlob) {
+          designError = `No se pudo leer la foto real del catálogo: ${downloadError?.message ?? "sin datos"}`;
+        } else {
+          const photoBuffer = Buffer.from(await photoBlob.arrayBuffer());
+          const contentType = photoBlob.type || "image/jpeg";
+          const startImageDataUri = `data:${contentType};base64,${photoBuffer.toString("base64")}`;
+          const vpResult = await runVideoProducer(supabase, {
+            brandId: brand.id,
+            organizationId: brand.organization_id,
+            copy: result.data,
+            startImageUrl: startImageDataUri,
+          });
+          if (!vpResult.ok) {
+            designError = vpResult.error;
+          } else {
+            try {
+              const videoBytes = await fetch(vpResult.videoUrl).then((r) => r.arrayBuffer());
+              const storagePath = `${brand.id}/${version.id}.mp4`;
+              const { error: uploadError } = await supabase.storage
+                .from("content-assets")
+                .upload(storagePath, Buffer.from(videoBytes), { contentType: "video/mp4", upsert: true });
+              if (uploadError) {
+                designError = uploadError.message;
+              } else {
+                await supabase.from("content_assets").insert({ content_version_id: version.id, kind: "video", storage_key: storagePath });
+                const { data: signed } = await supabase.storage.from("content-assets").createSignedUrl(storagePath, 60 * 60);
+                designVideoUrl = signed?.signedUrl ?? null;
+              }
+            } catch (err) {
+              designError = err instanceof Error ? err.message : String(err);
+            }
+          }
+        }
+      }
+    }
+  } else if (qc.approved) {
     const cdResult = await runCreativeDirector(supabase, { brandId: brand.id, copy: result.data });
     if (cdResult.ok) {
       const { data: profile } = await supabase.from("brand_profiles").select("data").eq("brand_id", brand.id).maybeSingle();
@@ -186,7 +252,7 @@ export async function runContentPipeline(supabase: AnySupabaseClient, brand: Con
     copy: result.data,
     costUsd: result.costUsd,
     qc: qc.approved ? { approved: true as const } : { approved: false as const, reason: qc.reason },
-    design: designImageUrl ? { imageUrl: designImageUrl } : designError ? { error: designError } : null,
+    design: designImageUrl ? { imageUrl: designImageUrl } : designVideoUrl ? { videoUrl: designVideoUrl } : designError ? { error: designError } : null,
     autonomy: autonomyInfo,
   };
 }

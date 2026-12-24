@@ -45,6 +45,7 @@ export default async function ContentStudioPage() {
               const versions = item.content_versions as unknown as { copy: { title?: string; caption?: string } }[] | null;
               const latest = versions?.[0];
               const imageUrl = (item as { imageUrl: string | null }).imageUrl;
+              const videoUrl = (item as { videoUrl: string | null }).videoUrl;
               const brandItems = item.brand_items as unknown as { title: string }[] | { title: string } | null;
               const brandItem = Array.isArray(brandItems) ? brandItems[0] : brandItems;
               return (
@@ -53,6 +54,8 @@ export default async function ContentStudioPage() {
                     {imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element -- URL firmada de Storage, no un asset estático de Next.
                       <img src={imageUrl} alt="" className="size-20 shrink-0 rounded-md border border-border object-cover" />
+                    ) : videoUrl ? (
+                      <video src={videoUrl} muted className="size-20 shrink-0 rounded-md border border-border object-cover" />
                     ) : null}
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center justify-between gap-2">
