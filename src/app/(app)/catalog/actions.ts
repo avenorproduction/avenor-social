@@ -16,10 +16,64 @@ export async function listBrandItems() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("brand_items")
-    .select("id, item_type, title, attributes, status, created_at")
+    .select("id, item_type, title, attributes, status, created_at, brand_item_media(id, storage_key, kind)")
     .eq("brand_id", brand.id)
     .order("created_at", { ascending: false });
-  return data ?? [];
+  if (!data) return [];
+
+  // URLs firmadas acá (no se guardan: storage_key es lo persistente) —
+  // mismo patrón que content-assets en listRecentContent().
+  return Promise.all(
+    data.map(async (item) => {
+      const media = (item.brand_item_media as unknown as { id: string; storage_key: string; kind: string }[]) ?? [];
+      const mediaWithUrls = await Promise.all(
+        media.map(async (m) => {
+          const { data: signed } = await supabase.storage.from("brand-media").createSignedUrl(m.storage_key, 60 * 60);
+          return { id: m.id, kind: m.kind, storageKey: m.storage_key, url: signed?.signedUrl ?? null };
+        }),
+      );
+      return { ...item, media: mediaWithUrls };
+    }),
+  );
+}
+
+/**
+ * Fotos reales por ítem del catálogo (Fase 2 ítem 4, cerrada ahora que el
+ * Video Producer las necesita — antes `brand_item_media` existía en el
+ * schema sin ninguna UI de carga). Solo imágenes por ahora: es lo que
+ * necesita Kling como `start_image_url` para animar algo real.
+ */
+export async function uploadBrandItemMedia(brandItemId: string, formData: FormData) {
+  const brand = await getCurrentBrand();
+  if (!brand) return { ok: false as const, error: "No se encontró una marca para este usuario" };
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false as const, error: "No se recibió ningún archivo" };
+  if (!file.type.startsWith("image/")) return { ok: false as const, error: "Solo se aceptan imágenes por ahora" };
+
+  const supabase = await createClient();
+  const { data: item } = await supabase.from("brand_items").select("id").eq("id", brandItemId).eq("brand_id", brand.id).maybeSingle();
+  if (!item) return { ok: false as const, error: "El ítem no existe o no pertenece a esta marca" };
+
+  const ext = file.name.split(".").pop() || "jpg";
+  const storageKey = `${brand.id}/${brandItemId}/${crypto.randomUUID()}.${ext}`;
+  const { error: uploadError } = await supabase.storage.from("brand-media").upload(storageKey, file, { contentType: file.type });
+  if (uploadError) return { ok: false as const, error: uploadError.message };
+
+  const { error: insertError } = await supabase.from("brand_item_media").insert({ brand_item_id: brandItemId, kind: "photo", storage_key: storageKey });
+  if (insertError) return { ok: false as const, error: insertError.message };
+
+  revalidatePath("/catalog");
+  return { ok: true as const };
+}
+
+export async function deleteBrandItemMedia(mediaId: string, storageKey: string) {
+  const supabase = await createClient();
+  await supabase.storage.from("brand-media").remove([storageKey]);
+  const { error } = await supabase.from("brand_item_media").delete().eq("id", mediaId);
+  if (error) return { ok: false as const, error: error.message };
+  revalidatePath("/catalog");
+  return { ok: true as const };
 }
 
 export async function createBrandItem(input: {

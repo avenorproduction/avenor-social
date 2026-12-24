@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { updateBrandItemStatus } from "./actions";
+import { MediaGallery } from "./media-gallery";
 
 type BrandItem = {
   id: string;
@@ -12,6 +13,7 @@ type BrandItem = {
   title: string;
   attributes: { description?: string; price?: string; location?: string };
   status: "active" | "sold" | "unavailable";
+  media: { id: string; kind: string; storageKey: string; url: string | null }[];
 };
 
 const STATUS_VARIANT: Record<string, "secondary" | "outline" | "destructive"> = {
@@ -46,6 +48,7 @@ export function CatalogList({ items }: { items: BrandItem[] }) {
               {item.attributes.price ? <span>Precio: {item.attributes.price}</span> : null}
               {item.attributes.location ? <span>Ubicación: {item.attributes.location}</span> : null}
             </div>
+            <MediaGallery brandItemId={item.id} media={item.media} />
             {item.status === "active" ? (
               <div className="flex gap-2 pt-1">
                 <Button size="sm" variant="outline" disabled={pending} onClick={() => handleStatus(item.id, "sold")}>
