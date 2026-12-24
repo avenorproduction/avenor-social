@@ -34,7 +34,7 @@ Al completar esta fase, el flujo de 15 pasos de "criterios de aceptación" del s
 2. Video Producer + pipeline Remotion/Kling/Nano Banana Pro (`docs/DESIGN_ENGINE.md` § 2) — formatos reel completos. ⏸️ bloqueado: necesita API key real de fal.ai.
 3. Analytics con métricas reales de Meta. ⏸️ depende del ítem 1.
 4. Niveles de autonomía 2 y 3. ✅ completo (2026-12-24, ver `docs/PROGRESS.md`) — no dependía de credenciales nuevas, se adelantó mientras los ítems 1/2/3 esperan al usuario.
-5. Workflows semanal/mensual corriendo en cron real (BullMQ repeatable jobs).
+5. Workflows semanal/mensual corriendo en cron real (BullMQ repeatable jobs). ✅ completo (2026-12-24) — workflow semanal del Director corriendo de verdad; el repeatable mensual queda para cuando haya un segundo workflow real que lo necesite (hoy solo hay uno).
 
 ## Fase 4 — Negocio
 
