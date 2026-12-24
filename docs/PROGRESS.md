@@ -151,6 +151,16 @@ Fase 3 queda cerrada en todo lo que no depende de credenciales de Meta/fal.ai. S
 
 **Pendiente, explícitamente no decidido por mí**: Fase 4 ítem 3 ("Segundo Industry Pack") — el propio `docs/ROADMAP.md` dice "a definir con el usuario según demanda real". No se adivina sin ese input.
 
+### 2026-12-24 (cont.) — Decisión de negocio: SaaS genérico por rubro, no "Industry Pack" por vez
+
+El usuario preguntó si iba a tener que configurar cada negocio nuevo a mano para poder venderlo como SaaS por suscripción a cualquier rubro (no solo inmobiliarias). Se auditó el código real de los 4 agentes (Copywriter/QC/Creative Director/Director): ninguno tiene lógica específica de inmobiliaria hardcodeada en sus prompts — lo único atado a `"real_estate"` en todo el sistema era un enum de Zod de un solo valor permitido (`brand-dna.ts`) y un check constraint equivalente en `brands.industry`.
+
+- **Se sacó el enum cerrado**: `industry` pasa a ser texto libre (`z.string().min(1)`, default `"real_estate"` para no romper marcas existentes) y se eliminó `brands_industry_check` de la base real. Ya no hace falta un "Industry Pack" completo para que un negocio de otro rubro pueda usar el producto.
+- **Brand DNA ahora tiene un campo de Rubro real** (antes no existía ningún campo para esto en la UI — quedaba hardcodeado a `"real_estate"` sin que el usuario pudiera cambiarlo): texto libre + accesos rápidos (Inmobiliaria/Gastronomía/E-commerce). `saveBrandDna` ahora sincroniza `brands.industry` además de `brand_profiles.data.industry` (antes solo escribía el segundo).
+- **Verificado de punta a punta con un negocio real de gastronomía** (`scripts/test-industry-agnostic.mjs`): registro real, rubro "gastronomy" guardado y confirmado en ambas columnas, un plato real cargado en el catálogo (no una propiedad), y un post generado por el Copywriter real que menciona el plato real y no contiene ninguna mención espuria a "inmobiliaria"/"propiedad"/"ambientes" — confirma que no hay sesgo oculto en los prompts.
+- Build + lint + los 14 tests unitarios (2 nuevos) siguen verdes. Se re-corrieron `test-catalog.mjs`, `test-approval.mjs`, `test-billing.mjs` para confirmar que nada se rompió.
+- **Lo que sigue siendo honestamente "Industry Pack" futuro, no resuelto acá**: sugerencias de campos de catálogo por rubro (precio/m²/ubicación vs. precio/ingredientes), y ajuste de qué "pillars" sugiere el Director según el rubro — pulido opcional, no un bloqueante para vender a cualquier negocio hoy.
+
 ## La historia de hoy — 3 bugs reales encontrados y arreglados (para no repetir el camino mañana)
 
 1. **El compose oficial de EasyPanel no publica NINGÚN puerto** (`ports:`/`expose:` ausentes en los 13 servicios) → el campo `"service"` del dominio de EasyPanel queda vacío siempre → 502 "service not reachable" aunque todo el stack esté sano adentro. Encontrado leyendo el `docker-compose.yml` línea por línea. **Arreglado**: forkeé `easypanel-io/compose` a `avenorproduction/compose` (con tu GitHub token), agregué `ports: ["8000:8000"]` a Kong en la rama `avenor-social-fix`, y apunté el source de EasyPanel ahí. Confirmado: Kong responde de verdad en `http://2.25.120.117:8000`.
