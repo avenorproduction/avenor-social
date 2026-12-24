@@ -1,0 +1,192 @@
+import type { AnySupabaseClient } from "@/lib/supabase/types";
+import { runCopywriter } from "@/lib/agents/copywriter";
+import { runQualityControl } from "@/lib/agents/qc";
+import { runCreativeDirector } from "@/lib/agents/creative-director";
+import { buildDesignDocument } from "@/lib/design/templates";
+import { renderDesignDocument } from "@/lib/design/render";
+import { evaluateAutonomyGate } from "@/lib/agents/autonomy";
+import type { BrandVisual, AutonomyRules } from "@/lib/schemas/brand-dna";
+
+export type ContentPipelineBrand = { id: string; organization_id: string; autonomy_level: number };
+
+export type ContentPipelineInput = {
+  objective: string;
+  brief: string;
+  brandItemId?: string;
+  kind?: "post" | "story" | "carousel" | "reel";
+  workflowRunId?: string;
+  suggestedDate?: string;
+};
+
+function defaultTargetDate(suggestedDate: string | undefined, rules: AutonomyRules | undefined): Date {
+  const hour = rules?.autoScheduleHours?.startHour ?? 10;
+  if (suggestedDate) {
+    const d = new Date(suggestedDate);
+    d.setHours(hour, 0, 0, 0);
+    // Si la fecha sugerida ya pasó (el plan del Director se generó hace
+    // unos días y no se actuó de inmediato), no tiene sentido programar
+    // "en el pasado" — se corre al próximo día a partir de ahora.
+    if (d.getTime() > Date.now()) return d;
+  }
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(hour, 0, 0, 0);
+  return d;
+}
+
+/**
+ * El pipeline real Copywriter → QC → Creative Director → render → gate de
+ * autonomía, extraído de `src/app/(app)/content/actions.ts` para que el
+ * mismo código corra tanto desde ese Server Action (cliente RLS-scoped por
+ * sesión) como desde el worker de BullMQ (`createServiceRoleClient()`, sin
+ * sesión HTTP — ver `src/worker/`). `brand` se recibe ya resuelto porque
+ * cada llamador lo obtiene de una fuente distinta (sesión vs. una fila real
+ * de `brands` leída por el worker).
+ */
+export async function runContentPipeline(supabase: AnySupabaseClient, brand: ContentPipelineBrand, input: ContentPipelineInput) {
+  const { objective, brief, brandItemId, workflowRunId } = input;
+  const kind = input.kind ?? "post";
+
+  // Fase 2 ítem 4: si viene de un ítem real del catálogo, se traen sus datos
+  // reales ANTES de llamar al Copywriter (itemFacts) — nunca se le pasa un
+  // brand_item_id que no exista o no pertenezca a esta marca (RLS lo filtra,
+  // pero igual se valida acá para no crear un content_item huérfano).
+  let itemFacts: Record<string, unknown> | undefined;
+  if (brandItemId) {
+    const { data: brandItem } = await supabase
+      .from("brand_items")
+      .select("id, title, item_type, attributes, status")
+      .eq("id", brandItemId)
+      .eq("brand_id", brand.id)
+      .maybeSingle();
+    if (!brandItem) return { ok: false as const, error: "El ítem del catálogo no existe o no pertenece a esta marca" };
+    itemFacts = { title: brandItem.title, itemType: brandItem.item_type, status: brandItem.status, ...(brandItem.attributes as Record<string, unknown>) };
+  }
+
+  const { data: contentItem, error: itemError } = await supabase
+    .from("content_items")
+    .insert({ brand_id: brand.id, kind, status: "draft", brand_item_id: brandItemId ?? null, workflow_run_id: workflowRunId ?? null })
+    .select("id")
+    .single();
+  if (itemError || !contentItem) return { ok: false as const, error: itemError?.message ?? "No se pudo crear el content_item" };
+
+  const result = await runCopywriter(supabase, { brandId: brand.id, kind, objective, brief, itemFacts });
+  if (!result.ok) return { ok: false as const, error: result.error, contentItemId: contentItem.id };
+
+  const { data: version, error: versionError } = await supabase
+    .from("content_versions")
+    .insert({ content_item_id: contentItem.id, version_number: 1, copy: result.data })
+    .select("id")
+    .single();
+  if (versionError || !version) return { ok: false as const, error: versionError?.message ?? "No se pudo crear la content_version" };
+
+  const qc = await runQualityControl(supabase, { brandId: brand.id, contentItemId: contentItem.id, copy: result.data });
+
+  let autonomyInfo: { level: number; autoScheduled: boolean; gateReason?: string } | undefined;
+  if (!qc.approved) {
+    await supabase.from("content_items").update({ status: "rejected" }).eq("id", contentItem.id);
+  } else if (brand.autonomy_level === 3) {
+    // Nivel 3 (docs/AI_AGENTS.md § niveles): scheduled_posts se crea sin
+    // aprobación humana SI el gate determinista pasa — nunca "confiando" en
+    // el LLM. Si el gate frena algo, cae al mismo camino que Nivel 1.
+    const { data: profile } = await supabase.from("brand_profiles").select("data").eq("brand_id", brand.id).maybeSingle();
+    const rules = (profile?.data as { autonomyRules?: AutonomyRules } | null)?.autonomyRules;
+    const targetDate = defaultTargetDate(input.suggestedDate, rules);
+
+    const gate = await evaluateAutonomyGate(supabase, {
+      brandId: brand.id,
+      organizationId: brand.organization_id,
+      kind,
+      copy: result.data,
+      brandItemAttributes: itemFacts ?? null,
+      targetDate,
+      rules,
+    });
+
+    await supabase.from("agent_runs").insert({
+      brand_id: brand.id,
+      agent_key: "autonomy-gate",
+      input: { contentItemId: contentItem.id },
+      status: gate.requiresApproval ? "failed" : "succeeded",
+      started_at: new Date().toISOString(),
+      finished_at: new Date().toISOString(),
+      output: gate.requiresApproval ? { approved: false, reason: gate.reason } : { approved: true, reason: "Todas las reglas de autonomía Nivel 3 verificadas en código pasaron" },
+    });
+
+    if (gate.requiresApproval) {
+      await supabase.from("content_items").update({ status: "pending_approval" }).eq("id", contentItem.id);
+      autonomyInfo = { level: 3, autoScheduled: false, gateReason: gate.reason };
+    } else {
+      await supabase.from("approvals").insert({
+        content_item_id: contentItem.id,
+        reviewer_id: null,
+        decision: "approved",
+        comment: "Auto-aprobado por autonomía Nivel 3 — presupuesto/frecuencia/horario/categoría/precio verificados en código.",
+      });
+      await supabase.from("content_items").update({ status: "approved" }).eq("id", contentItem.id);
+      const { error: scheduleError } = await supabase
+        .from("scheduled_posts")
+        .insert({ content_item_id: contentItem.id, social_account_id: null, scheduled_at: targetDate.toISOString(), status: "pending_integration" });
+      if (!scheduleError) {
+        await supabase.from("content_items").update({ status: "scheduled" }).eq("id", contentItem.id);
+      }
+      autonomyInfo = { level: 3, autoScheduled: !scheduleError };
+    }
+  } else {
+    // Nivel 1 y 2 (docs/AI_AGENTS.md § niveles): nunca pasa a scheduled sin
+    // aprobación humana — individual en Nivel 1, agregada por lote en Nivel
+    // 2 (ver content/actions.ts submitBatchApproval).
+    await supabase.from("content_items").update({ status: "pending_approval" }).eq("id", contentItem.id);
+    autonomyInfo = { level: brand.autonomy_level, autoScheduled: false };
+  }
+
+  // El diseño solo se genera si el copy pasó QC — no tiene sentido gastar un
+  // render (ni la corrida del Creative Director) en algo que ya se rechazó.
+  let designImageUrl: string | null = null;
+  let designError: string | null = null;
+  if (qc.approved) {
+    const cdResult = await runCreativeDirector(supabase, { brandId: brand.id, copy: result.data });
+    if (cdResult.ok) {
+      const { data: profile } = await supabase.from("brand_profiles").select("data").eq("brand_id", brand.id).maybeSingle();
+      const visual = (profile?.data as { visual?: BrandVisual } | null)?.visual;
+      const doc = buildDesignDocument({
+        id: version.id,
+        creative: cdResult.data,
+        copy: result.data,
+        primaryColor: visual?.primaryColor ?? null,
+        secondaryColor: visual?.secondaryColor ?? null,
+      });
+
+      try {
+        const { jpeg, width, height } = await renderDesignDocument(doc);
+        const storagePath = `${brand.id}/${version.id}.jpg`;
+        const { error: uploadError } = await supabase.storage
+          .from("content-assets")
+          .upload(storagePath, jpeg, { contentType: "image/jpeg", upsert: true });
+
+        if (uploadError) {
+          designError = uploadError.message;
+        } else {
+          await supabase.from("content_versions").update({ design_document: doc }).eq("id", version.id);
+          await supabase.from("content_assets").insert({ content_version_id: version.id, kind: "image", storage_key: storagePath, width, height });
+          const { data: signed } = await supabase.storage.from("content-assets").createSignedUrl(storagePath, 60 * 60);
+          designImageUrl = signed?.signedUrl ?? null;
+        }
+      } catch (err) {
+        designError = err instanceof Error ? err.message : String(err);
+      }
+    } else {
+      designError = cdResult.error;
+    }
+  }
+
+  return {
+    ok: true as const,
+    contentItemId: contentItem.id,
+    copy: result.data,
+    costUsd: result.costUsd,
+    qc: qc.approved ? { approved: true as const } : { approved: false as const, reason: qc.reason },
+    design: designImageUrl ? { imageUrl: designImageUrl } : designError ? { error: designError } : null,
+    autonomy: autonomyInfo,
+  };
+}

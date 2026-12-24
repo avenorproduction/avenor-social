@@ -1,0 +1,47 @@
+# Roadmap — Avenor Social
+
+## Fase 0 — Auditoría, arquitectura y documentación ✅ (este commit)
+
+Ver `docs/PROGRESS.md` para el detalle de qué quedó escrito. Sin código de producto todavía — es la base de decisiones para no rehacer trabajo en Fase 1.
+
+## Fase 1 — Esqueleto funcional (en curso)
+
+1. Inicialización del proyecto Next.js (App Router, TS estricto, Tailwind, shadcn/ui).
+2. Design system: tokens de marca (`docs/PRODUCT_SPEC.md`), componentes base, dark/light mode.
+3. Supabase: proyecto nuevo, schema inicial (`docs/DATABASE.md`), RLS, Auth.
+4. Layout principal + navegación de los módulos listados en el spec.
+5. Onboarding conversacional (sin análisis de sitio web todavía — eso es research real, se agrega cuando el AI Gateway esté armado).
+6. Brand DNA — formulario + versión mínima editable, sin research automático todavío.
+
+**Bloqueante real para pasar de "esqueleto" a "funciona de punta a punta":** un proyecto de Supabase nuevo (URL + llaves) — no se puede avanzar la capa de datos sin esto. Se pide al usuario apenas arranque la Fase 1 en código.
+
+## Fase 2 — Flujo de punta a punta (criterio de aceptación del spec) ✅ completa (2026-12-23, ver `docs/PROGRESS.md`)
+
+1. AI Gateway (Anthropic primero, adaptadores de OpenAI/Gemini listos pero no activos). ✅
+2. Director + Copywriter + Creative Director (agentes reales, no mocks). ✅
+3. Motor de diseño (Satori + Sharp) con 3-4 familias de plantillas (no las 10-15 completas todavía). ✅ (3: announcement, quote-minimal, cta-banner — el Creative Director elige)
+4. Generación real de un post: copy + diseño, a partir de un `brand_item` real cargado por el usuario. ✅ (`/catalog`)
+5. Sistema de aprobación (Nivel 1 de autonomía primero). ✅
+6. Calendario + programación interna (sin publicar a una red real todavía). ✅ (`/calendar`, status `pending_integration` hasta Fase 3)
+7. Registro de costos end-to-end (`cost_events` poblado desde la primera llamada de IA). ✅
+8. Dashboard básico + Super Admin básico. ✅ (`/dashboard`, `/activity`, `/super-admin`)
+
+Al completar esta fase, el flujo de 15 pasos de "criterios de aceptación" del spec original corre con datos reales (salvo publicación externa real, que depende de la aprobación de Meta).
+
+## Fase 3 — Publicación real y video
+
+1. Adaptador de Meta (Instagram/Facebook) en modo sandbox mientras se tramita la aprobación de producción. ⏸️ bloqueado: necesita que el usuario cree una app real en Meta for Developers (credenciales que no se pueden generar solas).
+2. Video Producer + pipeline Remotion/Kling/Nano Banana Pro (`docs/DESIGN_ENGINE.md` § 2) — formatos reel completos. ⏸️ bloqueado: necesita API key real de fal.ai.
+3. Analytics con métricas reales de Meta. ⏸️ depende del ítem 1.
+4. Niveles de autonomía 2 y 3. ✅ completo (2026-12-24, ver `docs/PROGRESS.md`) — no dependía de credenciales nuevas, se adelantó mientras los ítems 1/2/3 esperan al usuario.
+5. Workflows semanal/mensual corriendo en cron real (BullMQ repeatable jobs).
+
+## Fase 4 — Negocio
+
+1. Suscripciones y créditos (sin cobro real activado hasta decidir proveedor de pago con el usuario).
+2. Super Admin completo (MRR, ARR, churn, simulador financiero).
+3. Segundo Industry Pack (candidatos: gastronomía o e-commerce, a definir con el usuario según demanda real).
+
+## Explícitamente diferido (preparado con feature flags/interfaces, no código muerto)
+
+Publicidad paga, atención autónoma de mensajes, CRM, redes adicionales (TikTok/LinkedIn/YouTube), white label, analítica avanzada/GEO, integraciones externas adicionales — cada uno queda como interfaz TypeScript + feature flag apagado, nunca como UI que simula funcionar.
