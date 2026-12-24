@@ -38,9 +38,9 @@ Al completar esta fase, el flujo de 15 pasos de "criterios de aceptación" del s
 
 ## Fase 4 — Negocio
 
-1. Suscripciones y créditos (sin cobro real activado hasta decidir proveedor de pago con el usuario).
-2. Super Admin completo (MRR, ARR, churn, simulador financiero).
-3. Segundo Industry Pack (candidatos: gastronomía o e-commerce, a definir con el usuario según demanda real).
+1. Suscripciones y créditos (sin cobro real activado hasta decidir proveedor de pago con el usuario). ✅ completo (2026-12-24) — sin cobro real activado, como está planeado.
+2. Super Admin completo (MRR, ARR, churn, simulador financiero). ✅ completo (2026-12-24).
+3. Segundo Industry Pack (candidatos: gastronomía o e-commerce, a definir con el usuario según demanda real). ⏸️ pendiente — necesita esa decisión del usuario, no se adivina.
 
 ## Explícitamente diferido (preparado con feature flags/interfaces, no código muerto)
 
