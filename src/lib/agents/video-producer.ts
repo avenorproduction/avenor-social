@@ -36,19 +36,20 @@ function buildStagingPrompt(stylePrompt: string): string {
 function buildWalkthroughPrompt(cameraMoveKey: string): string {
   const movePhrase = CAMERA_MOVES[cameraMoveKey] ?? CAMERA_MOVES["push-in"];
   return (
-    `${movePhrase} through this fully furnished, professionally staged room, shot as a real-estate listing video. ` +
-    "The camera moves smoothly and continuously from the very first frame to the last, at a natural walking pace, " +
-    "exactly as a real-estate videographer would shoot a walkthrough — never static, never pausing, never " +
-    "speeding up or slowing down abruptly. Every piece of furniture, every wall, window, door, ceiling line and " +
-    "floor line stays exactly as shown, fixed in place — nothing appears, disappears, moves, warps or changes " +
-    "shape or position during the shot; only the camera moves through the space. Lighting, shadows and " +
-    "reflections stay physically consistent and stable throughout, with no flicker. No people in frame, no text " +
-    "overlays, no watermark."
+    `${movePhrase} through this fully furnished, professionally staged room, shot as a real-estate listing video with ` +
+    "professional stabilized camera equipment (gimbal or steadicam rig) — never handheld. The camera moves " +
+    "smoothly and continuously from the very first frame to the last, at a natural walking pace, completely free " +
+    "of handheld shake, bounce, sway or wobble: a real-estate videographer's stabilized shot, not a phone held in " +
+    "someone's hand. Never static, never pausing, never speeding up or slowing down abruptly. Every piece of " +
+    "furniture, every wall, window, door, ceiling line and floor line stays exactly as shown, fixed in place — " +
+    "nothing appears, disappears, moves, warps or changes shape or position during the shot; only the camera " +
+    "moves through the space. Lighting, shadows and reflections stay physically consistent and stable throughout, " +
+    "with no flicker. No people in frame, no text overlays, no watermark."
   );
 }
 
 const WALKTHROUGH_NEGATIVE_PROMPT =
-  "static camera, locked-off shot, tripod lock, no camera movement, camera freezes partway through, frozen frame, still photo, camera stops moving before the end, jerky motion, sudden speed changes, jump cut, warped architecture, bending walls, melting geometry, changed room layout, changed floor plan, shifting perspective, morphing furniture, furniture appearing, furniture disappearing, flickering geometry, inconsistent reflections, mismatched shadow direction, blurry, low quality, people, text overlays, watermark, logo";
+  "static camera, locked-off shot, tripod lock, no camera movement, camera freezes partway through, frozen frame, still photo, camera stops moving before the end, handheld shake, handheld wobble, camera bounce, camera sway, shaky cam, unstable footage, amateur handheld video, jerky motion, sudden speed changes, jump cut, warped architecture, bending walls, melting geometry, changed room layout, changed floor plan, shifting perspective, morphing furniture, furniture appearing, furniture disappearing, flickering geometry, inconsistent reflections, mismatched shadow direction, blurry, low quality, people, text overlays, watermark, logo";
 
 // docs/DESIGN_ENGINE.md § 2 "Tendencias reales de video inmobiliario" —
 // investigación real con fuentes, no una estética genérica inventada.

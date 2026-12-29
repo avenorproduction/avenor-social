@@ -12,7 +12,7 @@ export const CAMERA_MOVES: Record<string, string> = {
   "slide-right": "a smooth lateral slide to the right, the camera moving sideways on a level plane while keeping the same distance from the subject",
   "parallax-left": "a parallax dolly move to the left — the camera translates sideways while foreground elements pass through frame faster than the background, creating a strong, layered sense of depth",
   "parallax-right": "a parallax dolly move to the right — the camera translates sideways while foreground elements pass through frame faster than the background, creating a strong, layered sense of depth",
-  "steadicam-walkthrough": "a steadicam-style walkthrough — the camera advances with the subtle, organic float and micro-sway of a handheld stabilizer",
+  "steadicam-walkthrough": "a steadicam-style walkthrough — the camera advances forward at an even, unhurried pace exactly as a professional steadicam rig would capture it: perfectly smooth and level, completely free of handheld shake, bounce or wobble",
   "gimbal-lateral-glide": "a gimbal-smoothed lateral glide — the camera tracks sideways at a constant height with zero vertical bounce",
   "reveal-around-doorway": "a reveal move around an obstruction — the camera starts partially blocked by a frame or edge and arcs smoothly past it, widening the view as it clears the obstruction",
   "window-approach-reveal": "an approach reveal — the camera pushes steadily toward a focal point, which grows larger and sharper in frame as the camera closes the distance",
