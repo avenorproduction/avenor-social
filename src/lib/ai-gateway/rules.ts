@@ -10,11 +10,8 @@ const DEFAULT_MODEL_BY_TASK: Record<AITask, ModelSelection> = {
   "copywriter.generate": { provider: "anthropic", model: "claude-sonnet-5-5" },
   "creative-director.brief": { provider: "anthropic", model: "claude-sonnet-5-5" },
   "video-producer.shotlist": { provider: "anthropic", model: "claude-sonnet-5-5" },
-  // Tareas de bajo riesgo / alto volumen -> el modelo más barato que alcanza,
-  // mismo criterio que ya se aplicó en animate-room de avenor-ai (Haiku para
-  // describir una foto en una frase, no Sonnet/Opus).
+  // Tareas de bajo riesgo / alto volumen -> el modelo más barato que alcanza.
   "qc.review": { provider: "anthropic", model: "claude-haiku-5-5" },
-  "video-producer.describe-image": { provider: "anthropic", model: "claude-haiku-5-5" },
   "performance-analyst.report": { provider: "anthropic", model: "claude-sonnet-5-5" },
   "image.edit": { provider: "fal", model: "fal-ai/nano-banana-pro/edit" },
   "video.generate": { provider: "fal", model: "fal-ai/kling-video/v3/pro/image-to-video" },

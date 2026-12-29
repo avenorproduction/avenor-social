@@ -23,32 +23,32 @@ function buildStagingPrompt(stylePrompt: string): string {
   return `Virtually stage this room as a professional real-estate stylist would, furnishing it with ${stylePrompt}: place furniture, soft furnishings and decor at a scale and perspective that matches the existing lens and camera height exactly, grounding every piece with accurate contact shadows and soft ambient occlusion where it meets the floor, and rendering materials with real texture — visible wood grain, woven fabric, rug pile, matte versus satin finishes — lit consistently with the room's existing light direction and color temperature, with no mismatched shadow angles or color casts. Treat the input photograph as a locked background plate for everything that is not new furniture: every wall, window, door, wall corner, ceiling line, floor line, molding and camera angle must remain in the exact same pixel position as the input — zero redraw, zero reinterpretation of the room's geometry. Under no circumstances add, remove, resize or move any window, door or wall, and do not alter the floor plan, room shape, perspective or lens framing in any way. The only permitted addition is furniture and decor placed realistically within the existing, unaltered room shell. Deliver a photorealistic real-estate listing photograph — no people, no text overlays.`;
 }
 
-// Mismo mecanismo que avenor-ai animate-room: nunca se le pasa a Kling una
-// imagen final (trabaría la cámara, probado ahí) — en su lugar, Claude
-// describe en una frase el amoblado ya generado (describeStagedImage más
-// abajo) y esa descripción guía el contenido del shot sin fijar el encuadre.
-function buildTransitionPrompt(cameraMoveKey: string, furnitureDescription: string | null): string {
+// Decisión 2026-12-29 (feedback real del usuario viendo el primer video:
+// "se nota que es IA... sobre todo las transiciones"): se sacó el efecto de
+// "la habitación se llena de muebles en cámara" que tenía la v1 (calcado de
+// avenor-ai animate-room). Ese efecto es vistoso pero no existe en ningún
+// video inmobiliario real — es el tell más obvio de IA. Ahora Kling anima
+// la imagen YA AMUEBLADA (el resultado de Nano Banana Pro), con un simple
+// recorrido de cámara — el mismo tipo de shot que graba un videomaker real.
+// Esto también simplifica el pipeline: ya no hace falta que Claude describa
+// el amoblado para guiar la animación (Kling ve los muebles reales en la
+// imagen de partida), así que se sacó ese paso entero.
+function buildWalkthroughPrompt(cameraMoveKey: string): string {
   const movePhrase = CAMERA_MOVES[cameraMoveKey] ?? CAMERA_MOVES["push-in"];
   return (
-    `${movePhrase}, beginning in the very first frame — the camera is already in motion before the furniture ` +
-    "begins to appear, and keeps moving continuously while the room transforms; camera motion and the room " +
-    "filling with furniture happening simultaneously is the single most important element of this shot. This " +
-    "is a professional real-estate walkthrough video, shot with the restrained, deliberate pacing of " +
-    "real-estate cinematography. The room gradually transforms from an empty, undecorated shell into a fully " +
-    "furnished and styled space" +
-    (furnitureDescription ? `, filling with exactly this furniture and decor: ${furnitureDescription}` : "") +
-    " — a gradual, photorealistic materialization of furniture and decor, each piece settling in with correct " +
-    "contact shadows, soft ambient occlusion at floor contact, and accurate reflections on any glossy or glass " +
-    "surfaces as it arrives. Materials render with real texture as they appear — wood grain, woven upholstery, " +
-    "rug pile — lit consistently with the room's existing light direction, with no mismatched shadow angles. " +
-    "Do not add, remove, resize or move any window, door or wall — the architecture remains pixel-identical " +
-    "throughout the entire shot. No people in frame. The camera keeps moving, without stopping, all the way to " +
-    "the last frame."
+    `${movePhrase} through this fully furnished, professionally staged room, shot as a real-estate listing video. ` +
+    "The camera moves smoothly and continuously from the very first frame to the last, at a natural walking pace, " +
+    "exactly as a real-estate videographer would shoot a walkthrough — never static, never pausing, never " +
+    "speeding up or slowing down abruptly. Every piece of furniture, every wall, window, door, ceiling line and " +
+    "floor line stays exactly as shown, fixed in place — nothing appears, disappears, moves, warps or changes " +
+    "shape or position during the shot; only the camera moves through the space. Lighting, shadows and " +
+    "reflections stay physically consistent and stable throughout, with no flicker. No people in frame, no text " +
+    "overlays, no watermark."
   );
 }
 
-const TRANSITION_NEGATIVE_PROMPT =
-  "static camera, locked-off shot, tripod lock, no camera movement, camera freezes partway through, frozen frame, still photo, camera stops moving before the end, motion cutting out, jump cut, cross-dissolve, scene cut, extra windows, extra doors, missing windows, missing doors, resized windows, resized doors, moved walls, warped walls, bending walls, distorted architecture, melting geometry, changed room layout, changed floor plan, shifting perspective, morphing furniture, flickering geometry, inconsistent reflections, mismatched shadow direction, blurry, low quality, people, text overlays, watermark, logo";
+const WALKTHROUGH_NEGATIVE_PROMPT =
+  "static camera, locked-off shot, tripod lock, no camera movement, camera freezes partway through, frozen frame, still photo, camera stops moving before the end, jerky motion, sudden speed changes, jump cut, warped architecture, bending walls, melting geometry, changed room layout, changed floor plan, shifting perspective, morphing furniture, furniture appearing, furniture disappearing, flickering geometry, inconsistent reflections, mismatched shadow direction, blurry, low quality, people, text overlays, watermark, logo";
 
 // docs/DESIGN_ENGINE.md § 2 "Tendencias reales de video inmobiliario" —
 // investigación real con fuentes, no una estética genérica inventada.
@@ -60,36 +60,6 @@ const TREND_BRIEFING = `Tendencias reales de video inmobiliario (2026, con fuent
 
 function stripCodeFence(text: string): string {
   return text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-}
-
-async function describeStagedImage(supabase: AnySupabaseClient, input: { brandId: string; organizationId: string; imageUrl: string; agentRunId: string }): Promise<string | null> {
-  try {
-    const [planKey, remainingBudgetUsd] = await Promise.all([getOrgPlanKey(supabase, input.organizationId), getCreditBalance(supabase, input.organizationId)]);
-    const result = await generateText({
-      task: "video-producer.describe-image",
-      planKey,
-      remainingBudgetUsd,
-      estimatedInputTokens: 300,
-      maxTokens: 150,
-      system:
-        "Describe the furniture, decor and style visible in this real-estate photo in ONE short sentence (max 25 words), written to be used as a hint for a video generation prompt. Only the description, no preamble, no markdown.",
-      messages: [{ role: "user", content: [{ type: "image", url: input.imageUrl }] }],
-    });
-    await recordUsage(supabase, {
-      organizationId: input.organizationId,
-      brandId: input.brandId,
-      agentRunId: input.agentRunId,
-      provider: result.provider,
-      model: result.model,
-      units: result.inputTokens + result.outputTokens,
-      unitType: "token_in",
-      costUsd: result.costUsd,
-    });
-    return result.text.trim() || null;
-  } catch (err) {
-    console.error("[video-producer] no se pudo describir la imagen amoblada, sigue sin descripción:", err);
-    return null;
-  }
 }
 
 // Mínimo real de fal.ai (Nano Banana Pro y Kling rechazan con 422 por debajo
@@ -155,11 +125,13 @@ export type VideoProducerPhotoInput = { storageKey: string; label: string | null
 /**
  * Video Producer — docs/AI_AGENTS.md § 4. Para inmobiliarias/productos con
  * fotos reales por ambiente: amuebla virtualmente cada ambiente (Nano
- * Banana Pro), anima la transición vacío→amoblado (Kling v3 Pro, guiado
- * por un movimiento de cámara elegido según tendencias reales de video
- * inmobiliario), y concatena todos los ambientes en un solo video de
- * propiedad completo (FFmpeg). Con una sola foto, el resultado es un solo
- * clip (sin concatenar) — mismo mecanismo, un ambiente nada más.
+ * Banana Pro) y anima un recorrido de cámara sobre la imagen YA amueblada
+ * (Kling v3 Pro, guiado por un movimiento de cámara elegido según
+ * tendencias reales de video inmobiliario) — no un efecto de "aparición"
+ * de muebles, que se sacó por feedback real (se notaba como IA). Concatena
+ * todos los ambientes en un solo video de propiedad completo (FFmpeg). Con
+ * una sola foto, el resultado es un solo clip (sin concatenar) — mismo
+ * mecanismo, un ambiente nada más.
  */
 export async function runVideoProducer(
   supabase: AnySupabaseClient,
@@ -263,18 +235,11 @@ Reglas:
         costUsd: stageResult.costUsd,
       });
 
-      const furnitureDescription = await describeStagedImage(supabase, {
-        brandId: input.brandId,
-        organizationId: input.organizationId,
-        imageUrl: stageResult.imageUrl,
-        agentRunId: run.id,
-      });
-
       const durationSeconds = input.photos.length > 1 ? "4" : "5"; // docs/DESIGN_ENGINE.md § 2: ritmo más rápido con varios ambientes
       const animateResult = await animateImageToVideo({
-        startImageUrl: croppedDataUri,
-        prompt: buildTransitionPrompt(cameraMove, furnitureDescription),
-        negativePrompt: TRANSITION_NEGATIVE_PROMPT,
+        startImageUrl: stageResult.imageUrl, // la imagen YA amueblada, no la original vacía — ver nota en buildWalkthroughPrompt
+        prompt: buildWalkthroughPrompt(cameraMove),
+        negativePrompt: WALKTHROUGH_NEGATIVE_PROMPT,
         durationSeconds,
         cfgScale: 0.7,
         generateAudio: false,
