@@ -1,11 +1,12 @@
 import { redirect } from "next/navigation";
-import { getBillingOverview } from "./actions";
+import { getBillingOverview, listSocialAccounts } from "./actions";
 import { BillingView } from "./billing-view";
+import { SocialAccountsView } from "./social-accounts-view";
 
 export const instant = false;
 
 export default async function SettingsPage() {
-  const overview = await getBillingOverview();
+  const [overview, socialAccounts] = await Promise.all([getBillingOverview(), listSocialAccounts()]);
   if (!overview) redirect("/login");
 
   return (
@@ -14,6 +15,7 @@ export default async function SettingsPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground">Plan, uso real y créditos de IA — sin cobro real activado todavía.</p>
       </div>
+      <SocialAccountsView accounts={socialAccounts} />
       <BillingView
         currentPlan={overview.currentPlan}
         billingStatus={overview.billingStatus}

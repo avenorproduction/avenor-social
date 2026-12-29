@@ -2,6 +2,7 @@ import { Worker } from "bullmq";
 import { createRedisConnection } from "./redis";
 import { WORKFLOWS_QUEUE, createWorkflowsQueue } from "./queue";
 import { runDirectorWeeklyJob } from "./jobs/director-weekly";
+import { runPublishScheduledPostsJob } from "./jobs/publish-scheduled-posts";
 
 /**
  * Worker service real (Fase 3 ítem 5, ARCHITECTURE.md § "Worker service
@@ -20,6 +21,9 @@ async function main() {
       if (job.name === "director-weekly") {
         return runDirectorWeeklyJob();
       }
+      if (job.name === "publish-scheduled-posts") {
+        return runPublishScheduledPostsJob();
+      }
       throw new Error(`job desconocido: ${job.name}`);
     },
     { connection: createRedisConnection(), concurrency: 1 },
@@ -34,6 +38,9 @@ async function main() {
   const queue = createWorkflowsQueue();
   await queue.upsertJobScheduler("director-weekly-scheduler", { pattern: "0 9 * * 1" }, { name: "director-weekly", data: {} });
   console.log("[worker] scheduler semanal del Director registrado (lunes 9am UTC)");
+
+  await queue.upsertJobScheduler("publish-scheduled-posts-scheduler", { pattern: "*/5 * * * *" }, { name: "publish-scheduled-posts", data: {} });
+  console.log("[worker] scheduler de publicación real registrado (cada 5 minutos)");
 
   process.on("SIGTERM", async () => {
     console.log("[worker] SIGTERM recibido, cerrando...");

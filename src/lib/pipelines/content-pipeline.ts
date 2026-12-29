@@ -6,6 +6,7 @@ import { runVideoProducer } from "@/lib/agents/video-producer";
 import { buildDesignDocument } from "@/lib/design/templates";
 import { renderDesignDocument } from "@/lib/design/render";
 import { evaluateAutonomyGate } from "@/lib/agents/autonomy";
+import { resolveConnectedSocialAccountId } from "@/lib/social/accounts";
 import type { BrandVisual, AutonomyRules } from "@/lib/schemas/brand-dna";
 
 export type ContentPipelineBrand = { id: string; organization_id: string; autonomy_level: number };
@@ -125,9 +126,13 @@ export async function runContentPipeline(supabase: AnySupabaseClient, brand: Con
         comment: "Auto-aprobado por autonomía Nivel 3 — presupuesto/frecuencia/horario/categoría/precio verificados en código.",
       });
       await supabase.from("content_items").update({ status: "approved" }).eq("id", contentItem.id);
-      const { error: scheduleError } = await supabase
-        .from("scheduled_posts")
-        .insert({ content_item_id: contentItem.id, social_account_id: null, scheduled_at: targetDate.toISOString(), status: "pending_integration" });
+      const socialAccountId = await resolveConnectedSocialAccountId(supabase, brand.id);
+      const { error: scheduleError } = await supabase.from("scheduled_posts").insert({
+        content_item_id: contentItem.id,
+        social_account_id: socialAccountId,
+        scheduled_at: targetDate.toISOString(),
+        status: socialAccountId ? "scheduled" : "pending_integration",
+      });
       if (!scheduleError) {
         await supabase.from("content_items").update({ status: "scheduled" }).eq("id", contentItem.id);
       }

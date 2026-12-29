@@ -58,6 +58,60 @@ export async function getBillingOverview() {
   };
 }
 
+export type SocialAccount = { id: string; platform: string; external_account_id: string; status: string; connected_at: string };
+
+/**
+ * Conexión manual de cuenta de Instagram — Fase 3 ítem 1. El flujo OAuth
+ * completo ("Conectar con Facebook" con botón, sin pegar tokens a mano)
+ * necesita que la app de Meta pase App Review para que OTRAS cuentas
+ * (clientes reales) puedan autorizar en modo Live — hoy la app está en
+ * modo desarrollo, donde solo Admins/Testers de la app pueden usarla. Para
+ * esa etapa (el dueño del negocio probando con su propia cuenta, o clientes
+ * piloto agregados a mano como Testers), pegar el token real ya generado en
+ * el Explorador de la API Graph es lo honesto: no hay nada más automático
+ * posible todavía sin esa revisión.
+ */
+export async function connectInstagramAccount(input: { externalAccountId: string; accessToken: string }) {
+  const brand = await getCurrentBrand();
+  if (!brand) return { ok: false as const, error: "No se encontró una marca para este usuario" };
+  if (!input.externalAccountId.trim() || !input.accessToken.trim()) {
+    return { ok: false as const, error: "Faltan datos — se necesitan el ID de la cuenta de Instagram Business y el token de acceso" };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("social_accounts").insert({
+    brand_id: brand.id,
+    platform: "instagram",
+    external_account_id: input.externalAccountId.trim(),
+    access_token_encrypted: input.accessToken.trim(),
+    status: "connected",
+  });
+  if (error) return { ok: false as const, error: error.message };
+
+  revalidatePath("/settings");
+  return { ok: true as const };
+}
+
+export async function listSocialAccounts(): Promise<SocialAccount[]> {
+  const brand = await getCurrentBrand();
+  if (!brand) return [];
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("social_accounts")
+    .select("id, platform, external_account_id, status, connected_at")
+    .eq("brand_id", brand.id)
+    .order("connected_at", { ascending: false });
+  return data ?? [];
+}
+
+export async function disconnectSocialAccount(id: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.from("social_accounts").update({ status: "revoked" }).eq("id", id);
+  if (error) return { ok: false as const, error: error.message };
+  revalidatePath("/settings");
+  return { ok: true as const };
+}
+
 export async function changePlan(planKey: string) {
   const brand = await getCurrentBrand();
   if (!brand) return { ok: false as const, error: "No se encontró una marca para este usuario" };
