@@ -5,6 +5,7 @@ export type AITask =
   | "copywriter.generate"
   | "creative-director.brief"
   | "video-producer.shotlist"
+  | "video-producer.describe-image"
   | "qc.review"
   | "performance-analyst.report"
   | "image.edit"

@@ -45,7 +45,23 @@ Esta sección traslada directamente el trabajo hecho en `avenor-ai/supabase/func
 
 - **Edición de imagen (stills, retoque de foto de producto):** `fal-ai/nano-banana-pro/edit`.
 - **Imagen a video (reels, clips de producto):** `fal-ai/kling-video/v3/pro/image-to-video`.
-- Mismo patrón operativo que avenor-ai: reintentos con backoff ante 429 (límite de requests concurrentes de la cuenta de fal.ai), `cfg_scale` alto (0.7) para priorizar fidelidad sobre creatividad libre, y **nunca** se le pasa a Kling una imagen final (`end_image_url`) — se probó en avenor-ai que eso traba el movimiento de cámara porque el modelo prioriza llegar exacto a ese frame final antes que seguir moviéndose.
+- Mismo patrón operativo que avenor-ai: reintentos con backoff ante 429 (límite de requests concurrentes de la cuenta de fal.ai), `cfg_scale` alto (0.7) para priorizar fidelidad sobre creatividad libre, y **nunca** se le pasa a Kling una imagen final (`end_image_url`) — se probó en avenor-ai que eso traba el movimiento de cámara porque el modelo prioriza llegar exacto a ese frame final antes que seguir moviéndose. Para la transición vacío→amoblado, en su lugar se le describe a Kling el amoblado con una frase corta (generada por Claude mirando la foto ya amoblada) — guía el contenido sin trabar el encuadre.
+
+### Virtual staging (amoblado virtual) — inmobiliarias
+
+Mismo mecanismo que avenor-ai `stage-room`: `fal-ai/nano-banana-pro/edit` sobre la foto real de un ambiente, con un prompt que exige explícitamente mantener la geometría real (ventanas, paredes, ángulo de cámara) pixel-identical y solo agregar muebles/decoración — nunca "reinventa" el ambiente. El Video Producer arma el video completo de una propiedad en 2 pasos por ambiente: (1) amoblar la foto real, (2) animar la transición de la foto vacía a la amoblada con Kling (nunca animar solo la foto amoblada sola — perder el "antes" es perder el efecto más vendedor del formato). Los clips de todos los ambientes se concatenan (FFmpeg) en un solo video final por propiedad.
+
+### Tendencias reales de video inmobiliario (investigación 2026-12-25, con fuentes — no inventado)
+
+Como este es un producto de community management, el Video Producer tiene que guiarse por cómo se consume video inmobiliario HOY, no por una estética genérica. Resumen accionable de la investigación (fuentes abajo; la mayoría son blogs de proveedores de herramientas de video, así que las estadísticas puntuales se tratan como opinión de industria, no dato verificado — lo que sí es consistente entre fuentes independientes se toma como señal real):
+
+- **Vertical 9:16 es el formato estándar**, no una opción — Reels/TikTok premian contenido filmado vertical. El Video Producer recorta/rellena la foto real a 9:16 antes de amoblar/animar (nunca deforma el contenido real, solo encuadra).
+- **Ritmo rápido, no cinematográfico lento**: las fuentes coinciden en "acelerar el metraje para un recorrido fluido y ágil" por sobre tomas largas y contemplativas — los clips por ambiente usan duraciones cortas (Kling soporta desde 3s) en vez de los 5-10s que tendría sentido para una sola pieza de imagen estática.
+- **Autenticidad por sobre producción pulida**: varias fuentes de agentes reales (no proveedores de herramientas) insisten en que un video no necesita estar sobreproducido para funcionar — lo que importa es mostrar el espacio real con claridad. Refuerza la restricción anti-alucinación ya vigente: la foto real nunca se reinterpreta, solo se le agrega movimiento y (en propiedades) amoblado real.
+- **El recorrido narrado ambiente por ambiente** es el formato más directo para reemplazar una visita presencial — de ahí que el video final sea una secuencia de ambientes, no un solo plano.
+- Sin voiceover ni música todavía (ElevenLabs no está configurado, mismo estado que en avenor-ai) — queda como mejora futura explícita, no simulado.
+
+Fuentes: [LuxuryPresence — 2026 Guide to Real Estate Video Marketing](https://www.luxurypresence.com/blogs/real-estate-video-marketing), [LuxuryPresence — Where/When/How to Use Video 2026](https://www.luxurypresence.com/blogs/where-when-and-how-to-use-video-in-your-real-estate-business), [AutoReel — Vertical Video Now Default](https://www.autoreelapp.com/blog/why-vertical-video-is-now-the-default-for-real-estate-marketing-and-how-to-win-it), [HomeJab — Is Vertical Video the Future](https://homejab.com/vertical-video-is-it-the-future-of-real-estate-marketing/), [Imagen AI — Real Estate Video Editing](https://imagen-ai.com/valuable-tips/real-estate-video-editing/), [RealtyONEGroup — Video Isn't Optional Anymore](https://realtyonegroup.com/blog/video-isnt-optional-anymore-what-top-realtors-already-know).
 
 ### Estructura de prompt (la fórmula que funcionó en avenor-ai, generalizada)
 

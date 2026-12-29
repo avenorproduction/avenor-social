@@ -16,7 +16,7 @@ export async function listBrandItems() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("brand_items")
-    .select("id, item_type, title, attributes, status, created_at, brand_item_media(id, storage_key, kind)")
+    .select("id, item_type, title, attributes, status, created_at, brand_item_media(id, storage_key, kind, label)")
     .eq("brand_id", brand.id)
     .order("created_at", { ascending: false });
   if (!data) return [];
@@ -25,11 +25,11 @@ export async function listBrandItems() {
   // mismo patrón que content-assets en listRecentContent().
   return Promise.all(
     data.map(async (item) => {
-      const media = (item.brand_item_media as unknown as { id: string; storage_key: string; kind: string }[]) ?? [];
+      const media = (item.brand_item_media as unknown as { id: string; storage_key: string; kind: string; label: string | null }[]) ?? [];
       const mediaWithUrls = await Promise.all(
         media.map(async (m) => {
           const { data: signed } = await supabase.storage.from("brand-media").createSignedUrl(m.storage_key, 60 * 60);
-          return { id: m.id, kind: m.kind, storageKey: m.storage_key, url: signed?.signedUrl ?? null };
+          return { id: m.id, kind: m.kind, storageKey: m.storage_key, label: m.label, url: signed?.signedUrl ?? null };
         }),
       );
       return { ...item, media: mediaWithUrls };
@@ -50,6 +50,8 @@ export async function uploadBrandItemMedia(brandItemId: string, formData: FormDa
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return { ok: false as const, error: "No se recibió ningún archivo" };
   if (!file.type.startsWith("image/")) return { ok: false as const, error: "Solo se aceptan imágenes por ahora" };
+  const label = formData.get("label");
+  const labelValue = typeof label === "string" && label.trim() ? label.trim() : null;
 
   const supabase = await createClient();
   const { data: item } = await supabase.from("brand_items").select("id").eq("id", brandItemId).eq("brand_id", brand.id).maybeSingle();
@@ -60,7 +62,9 @@ export async function uploadBrandItemMedia(brandItemId: string, formData: FormDa
   const { error: uploadError } = await supabase.storage.from("brand-media").upload(storageKey, file, { contentType: file.type });
   if (uploadError) return { ok: false as const, error: uploadError.message };
 
-  const { error: insertError } = await supabase.from("brand_item_media").insert({ brand_item_id: brandItemId, kind: "photo", storage_key: storageKey });
+  const { error: insertError } = await supabase
+    .from("brand_item_media")
+    .insert({ brand_item_id: brandItemId, kind: "photo", storage_key: storageKey, label: labelValue });
   if (insertError) return { ok: false as const, error: insertError.message };
 
   revalidatePath("/catalog");

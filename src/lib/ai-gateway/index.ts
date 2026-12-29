@@ -32,9 +32,11 @@ export function assertBudget(estimatedCostUsd: number, remainingBudgetUsd: numbe
   }
 }
 
+export type GenerateTextContentBlock = { type: "text"; text: string } | { type: "image"; url: string };
+
 export type GenerateTextInput = ModelSelectionInput & {
   system: string;
-  messages: { role: "user" | "assistant"; content: string }[];
+  messages: { role: "user" | "assistant"; content: string | GenerateTextContentBlock[] }[];
   maxTokens: number;
   /** Estimación de tokens de entrada para el chequeo de presupuesto previo — no hace falta exacta, solo conservadora. */
   estimatedInputTokens: number;

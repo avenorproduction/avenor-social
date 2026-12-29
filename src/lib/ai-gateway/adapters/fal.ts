@@ -1,6 +1,7 @@
 import { getPrice } from "../pricing";
 
 const KLING_V3_PRO_IMAGE_TO_VIDEO = "fal-ai/kling-video/v3/pro/image-to-video";
+const NANO_BANANA_PRO_EDIT = "fal-ai/nano-banana-pro/edit";
 const POLL_INTERVAL_MS = 3000;
 const MAX_POLL_ATTEMPTS = 100; // ~5 minutos — Kling v3 Pro suele tardar 1-3 min reales
 
@@ -54,7 +55,11 @@ export type AnimateImageToVideoInput = {
   startImageUrl: string;
   prompt: string;
   negativePrompt?: string;
-  durationSeconds?: "5" | "10";
+  durationSeconds?: "3" | "4" | "5" | "10";
+  /** Default 0.5 en fal.ai — avenor-ai midió que 0.7 da más movimiento de cámara real y más fidelidad de arquitectura (docs/DESIGN_ENGINE.md § 2). */
+  cfgScale?: number;
+  /** avenor-ai lo deja en false — el audio ambiente generado por Kling no aporta nada sobre una foto de producto/ambiente y suma costo. */
+  generateAudio?: boolean;
 };
 
 export type AnimateImageToVideoResult = {
@@ -76,6 +81,8 @@ export async function animateImageToVideo(input: AnimateImageToVideoInput): Prom
     prompt: input.prompt,
     negative_prompt: input.negativePrompt,
     duration,
+    cfg_scale: input.cfgScale ?? 0.7,
+    generate_audio: input.generateAudio ?? false,
   });
 
   const price = getPrice("fal", KLING_V3_PRO_IMAGE_TO_VIDEO, "video_second");
@@ -86,4 +93,35 @@ export async function animateImageToVideo(input: AnimateImageToVideoInput): Prom
     durationSeconds: Number(duration),
     costUsd: Number(duration) * price.priceUsd,
   };
+}
+
+export type StageRoomImageInput = {
+  imageUrl: string;
+  prompt: string;
+};
+
+export type StageRoomImageResult = {
+  imageUrl: string;
+  costUsd: number;
+};
+
+/**
+ * Amoblado virtual — mismo mecanismo que avenor-ai `stage-room`:
+ * fal-ai/nano-banana-pro/edit, nunca inventa geometría (ventanas/paredes
+ * pixel-identical), solo agrega muebles/decoración reales.
+ */
+export async function stageRoomImage(input: StageRoomImageInput): Promise<StageRoomImageResult> {
+  const result = await submitAndWaitForFalJob<{ images: { url: string }[] }>(NANO_BANANA_PRO_EDIT, {
+    prompt: input.prompt,
+    image_urls: [input.imageUrl],
+    resolution: "2K",
+    output_format: "jpeg",
+    num_images: 1,
+  });
+  if (!result.images?.[0]?.url) throw new Error("fal.ai (nano-banana-pro/edit) no devolvió ninguna imagen");
+
+  const price = getPrice("fal", NANO_BANANA_PRO_EDIT, "image");
+  if (!price) throw new Error(`Falta precio registrado para fal/${NANO_BANANA_PRO_EDIT} en pricing.ts`);
+
+  return { imageUrl: result.images[0].url, costUsd: price.priceUsd };
 }

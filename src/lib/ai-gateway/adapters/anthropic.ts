@@ -12,12 +12,21 @@ function getClient() {
   return client;
 }
 
+export type AnthropicContentBlock = { type: "text"; text: string } | { type: "image"; url: string };
+
 export type AnthropicCallInput = {
   model: string;
   system: string;
-  messages: { role: "user" | "assistant"; content: string }[];
+  messages: { role: "user" | "assistant"; content: string | AnthropicContentBlock[] }[];
   maxTokens: number;
 };
+
+function toAnthropicContent(content: string | AnthropicContentBlock[]): Anthropic.MessageParam["content"] {
+  if (typeof content === "string") return content;
+  return content.map((block) =>
+    block.type === "text" ? { type: "text" as const, text: block.text } : { type: "image" as const, source: { type: "url" as const, url: block.url } },
+  );
+}
 
 export type AnthropicCallResult = {
   text: string;
@@ -33,7 +42,7 @@ export async function callAnthropic(input: AnthropicCallInput): Promise<Anthropi
     model: input.model,
     system: input.system,
     max_tokens: input.maxTokens,
-    messages: input.messages,
+    messages: input.messages.map((m) => ({ role: m.role, content: toAnthropicContent(m.content) })),
   });
 
   const text = response.content

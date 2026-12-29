@@ -13,7 +13,7 @@ type BrandItem = {
   title: string;
   attributes: { description?: string; price?: string; location?: string };
   status: "active" | "sold" | "unavailable";
-  media: { id: string; kind: string; storageKey: string; url: string | null }[];
+  media: { id: string; kind: string; storageKey: string; label: string | null; url: string | null }[];
 };
 
 const STATUS_VARIANT: Record<string, "secondary" | "outline" | "destructive"> = {
