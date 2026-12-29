@@ -27,13 +27,15 @@ const ts = Date.now();
 const email = `video-producer-test-${ts}@avenor.test`;
 const password = "testpass123";
 
-// Foto real de verdad (no un placeholder vacío) — un JPEG real de 400x400
-// (Kling exige mínimo 300x300 reales) generado acá mismo con sharp, para no
-// depender de un archivo externo. Un gradiente simple, pero son píxeles
-// reales de un archivo JPEG real, no un mock.
+// Foto real de verdad (no un placeholder vacío) — un JPEG real ya en 9:16
+// (900x1600, como una foto de celular real) generado acá mismo con sharp,
+// para no depender de un archivo externo. Un gradiente simple, pero son
+// píxeles reales de un archivo JPEG real, no un mock. 9:16 directo para que
+// el recorte del Video Producer no la achique por debajo del mínimo de
+// 300x300 que exige fal.ai (bug real encontrado en vivo con fotos cuadradas).
 async function makeRealJpeg() {
-  const width = 400;
-  const height = 400;
+  const width = 900;
+  const height = 1600;
   const buffer = Buffer.alloc(width * height * 3);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
