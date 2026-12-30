@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentBrand } from "@/lib/brand";
 import { runContentPipeline, type ContentPipelineInput } from "@/lib/pipelines/content-pipeline";
+import { extractBrandPreference } from "@/lib/agents/preference-extractor";
 
 export async function generatePost(input: ContentPipelineInput) {
   const brand = await getCurrentBrand();
@@ -61,7 +62,7 @@ export async function submitApproval(contentItemId: string, decision: "approved"
   } = await supabase.auth.getUser();
   if (!user) return { ok: false as const, error: "No hay sesión activa" };
 
-  const { data: item } = await supabase.from("content_items").select("status").eq("id", contentItemId).single();
+  const { data: item } = await supabase.from("content_items").select("status, brand_id").eq("id", contentItemId).single();
   if (!item) return { ok: false as const, error: "Contenido no encontrado" };
   if (item.status !== "pending_approval") {
     return { ok: false as const, error: `Este contenido no está esperando aprobación (estado actual: ${item.status})` };
@@ -74,6 +75,17 @@ export async function submitApproval(contentItemId: string, decision: "approved"
 
   const { error: updateError } = await supabase.from("content_items").update({ status: decision }).eq("id", contentItemId);
   if (updateError) return { ok: false as const, error: updateError.message };
+
+  // Fire-and-forget: aprender del comentario real del humano (no del
+  // aprobado/rechazado solo) — nunca bloquea esta acción ni rompe el flujo si falla.
+  if (comment?.trim()) {
+    const { data: brand } = await supabase.from("brands").select("organization_id").eq("id", item.brand_id).single();
+    if (brand) {
+      void extractBrandPreference(supabase, { brandId: item.brand_id, organizationId: brand.organization_id, sourceText: comment }).catch((err) =>
+        console.error("extractBrandPreference falló (no bloqueante):", err),
+      );
+    }
+  }
 
   revalidatePath("/content");
   return { ok: true as const };

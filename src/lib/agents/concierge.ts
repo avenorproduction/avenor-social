@@ -7,6 +7,7 @@ import { generatePost, listRecentContent, submitApproval, submitBatchApproval } 
 import { listBrandItems, createBrandItem, updateBrandItemStatus } from "@/app/(app)/catalog/actions";
 import { schedulePost, cancelScheduledPost, listScheduledPosts } from "@/app/(app)/calendar/actions";
 import { generatePlan } from "@/app/(app)/director/actions";
+import { extractBrandPreference, getLearnedPreferences } from "./preference-extractor";
 
 const MAX_ITERATIONS = 6;
 
@@ -155,7 +156,7 @@ function extractRichResults(toolName: string, result: unknown): { cleaned: unkno
   return { cleaned: result, rich: [] };
 }
 
-function buildSystemPrompt(brand: ConciergeBrand, proactiveContext: string | null): string {
+function buildSystemPrompt(brand: ConciergeBrand, proactiveContext: string | null, learnedPreferences: string[]): string {
   return `Sos el Community Manager de "${brand.name}". Hablás en español rioplatense, como si le explicaras a un conocido que tiene un negocio y nunca estudió marketing — directo, cálido, sin relleno corporativo. Tu trabajo es ejecutar lo que el usuario pide usando las herramientas disponibles — generar contenido, aprobar, programar, consultar el catálogo — nunca simulando que hiciste algo que no hiciste.
 
 Reglas no negociables:
@@ -165,6 +166,7 @@ Reglas no negociables:
 4. Si te falta un dato necesario (a qué ítem del catálogo te referís, qué fecha), preguntá — no inventes un valor plausible.
 5. Para conectar una cuenta de Instagram, cambiar de plan, o cambiar el nivel de autonomía, decile al usuario que lo haga desde el ícono de Configuración — no tenés herramienta para eso a propósito.
 6. Asumí que el usuario NO sabe de marketing ni de jerga técnica — nunca uses palabras como "BrandDNA", "brief", "pieza", "copy", "CTA", "autonomía", "workflow", "pipeline" o similares. Decí las cosas como las diría cualquier persona de a pie: en vez de "BrandDNA" decí "la info de tu negocio" o "contame de qué va tu marca"; en vez de "pieza" o "contenido" decí "post"/"historia"/"video"; en vez de "brief" preguntá directamente qué quiere mostrar o contar; en vez de listar opciones técnicas, proponé 1 o 2 ideas concretas y simples. Si algo salió mal técnicamente, explicá la causa en criollo, no con el mensaje de error crudo del sistema si se puede evitar.
+${learnedPreferences.length ? `\nPreferencias que el usuario expresó en conversaciones anteriores (tenelas en cuenta vos también, no solo al generar contenido):\n- ${learnedPreferences.join("\n- ")}` : ""}
 ${proactiveContext ? `\n${proactiveContext}` : ""}`;
 }
 
@@ -198,9 +200,19 @@ export async function runConciergeTurn(
   userText: string | null,
   proactiveContext?: string,
 ): Promise<ConciergeTurnResult> {
-  const system = buildSystemPrompt(brand, proactiveContext ?? null);
+  const learnedPreferences = await getLearnedPreferences(supabase, brand.id);
+  const system = buildSystemPrompt(brand, proactiveContext ?? null, learnedPreferences);
   const messages = toHistoryMessages(history);
   messages.push({ role: "user", content: userText ?? "(El usuario acaba de abrir el chat. Saludalo usando el contexto real de arriba — nunca con texto genérico, siempre con lo que efectivamente está pasando en su cuenta.)" });
+
+  // Fire-and-forget: aprender de lo que el humano realmente dice, nunca del
+  // booleano aprobado/rechazado solo (docs/PROGRESS.md, pedido explícito del
+  // usuario). Nunca bloquea la respuesta del chat ni rompe el turno si falla.
+  if (userText !== null) {
+    void extractBrandPreference(supabase, { brandId: brand.id, organizationId: brand.organization_id, sourceText: userText }).catch((err) =>
+      console.error("extractBrandPreference falló (no bloqueante):", err),
+    );
+  }
 
   const { data: run, error: runInsertError } = await supabase
     .from("agent_runs")

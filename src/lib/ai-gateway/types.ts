@@ -9,7 +9,8 @@ export type AITask =
   | "performance-analyst.report"
   | "image.edit"
   | "video.generate"
-  | "concierge.chat";
+  | "concierge.chat"
+  | "preference-extraction.extract";
 
 export type UnitType = "token_in" | "token_out" | "image" | "video_second";
 

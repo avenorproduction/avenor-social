@@ -4,6 +4,7 @@ import { getCreditBalance, recordUsage } from "@/lib/billing/credits";
 import { getOrgPlanKey } from "@/lib/billing/plan";
 import { creativeDirectorOutputSchema, type CreativeDirectorOutput } from "./types";
 import type { CopywriterOutput } from "./types";
+import { getLearnedPreferences } from "./preference-extractor";
 
 // docs/AI_AGENTS.md § 3 — traduce copy + BrandDNA.visual en instrucciones
 // estructuradas; el render en sí no necesita LLM (docs/DESIGN_ENGINE.md § 1).
@@ -39,11 +40,15 @@ export async function runCreativeDirector(
     .single();
   if (runInsertError || !run) return { ok: false, error: runInsertError?.message ?? "No se pudo registrar el agent_run" };
 
+  const learnedPreferences = await getLearnedPreferences(supabase, input.brandId);
   const userMessage = [
     `Título: ${input.copy.title}`,
     `Caption completo: ${input.copy.caption}`,
     `CTA: ${input.copy.cta}`,
-  ].join("\n");
+    learnedPreferences.length ? `Preferencias que el dueño de la marca expresó en conversaciones anteriores (respetalas):\n- ${learnedPreferences.join("\n- ")}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   try {
     const [planKey, remainingBudgetUsd] = await Promise.all([

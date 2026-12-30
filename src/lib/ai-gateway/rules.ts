@@ -16,6 +16,8 @@ const DEFAULT_MODEL_BY_TASK: Record<AITask, ModelSelection> = {
   "image.edit": { provider: "fal", model: "fal-ai/nano-banana-pro/edit" },
   "video.generate": { provider: "fal", model: "fal-ai/kling-video/v3/pro/image-to-video" },
   "concierge.chat": { provider: "anthropic", model: "claude-sonnet-5-5" },
+  // Igual que qc.review — tarea liviana y de alto volumen, Haiku alcanza.
+  "preference-extraction.extract": { provider: "anthropic", model: "claude-haiku-5-5" },
 };
 
 export function selectModel(input: ModelSelectionInput): ModelSelection {

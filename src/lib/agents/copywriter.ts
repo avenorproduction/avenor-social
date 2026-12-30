@@ -3,6 +3,7 @@ import type { AnySupabaseClient } from "@/lib/supabase/types";
 import { getCreditBalance, recordUsage } from "@/lib/billing/credits";
 import { getOrgPlanKey } from "@/lib/billing/plan";
 import { copywriterOutputSchema, type CopywriterInput, type CopywriterOutput } from "./types";
+import { getLearnedPreferences } from "./preference-extractor";
 
 const SYSTEM_PROMPT = `Sos el Copywriter de Avenor Social — generás copy para redes sociales de una marca real.
 
@@ -35,6 +36,7 @@ export async function runCopywriter(
     .maybeSingle();
   const tone = (profile?.data as { tone?: string } | null)?.tone ?? "profesional y cercano";
   const forbiddenWords = (profile?.data as { forbiddenWords?: string[] } | null)?.forbiddenWords ?? [];
+  const learnedPreferences = await getLearnedPreferences(supabase, input.brandId);
 
   const { data: run, error: runInsertError } = await supabase
     .from("agent_runs")
@@ -50,6 +52,7 @@ export async function runCopywriter(
     `Objetivo: ${input.objective}`,
     `Brief: ${input.brief}`,
     input.itemFacts ? `Datos reales del ítem (no inventar nada fuera de esto): ${JSON.stringify(input.itemFacts)}` : null,
+    learnedPreferences.length ? `Preferencias que el dueño de la marca expresó en conversaciones anteriores (respetalas):\n- ${learnedPreferences.join("\n- ")}` : null,
   ]
     .filter(Boolean)
     .join("\n");
