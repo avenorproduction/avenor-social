@@ -18,7 +18,7 @@ export function SocialAccountsView({ accounts }: { accounts: SocialAccount[] }) 
   const [accessToken, setAccessToken] = useState("");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [showForm, setShowForm] = useState(accounts.length === 0);
+  const [showForm, setShowForm] = useState(false);
 
   function handleConnect() {
     setError(null);
@@ -45,12 +45,15 @@ export function SocialAccountsView({ accounts }: { accounts: SocialAccount[] }) 
       <CardHeader>
         <CardTitle>Cuentas sociales</CardTitle>
         <CardDescription>
-          Conectá tu cuenta de Instagram Business para publicar de verdad. Hoy la conexión es manual (pegando el token real) — la app de Meta
-          todavía está en modo desarrollo, el botón de &ldquo;Conectar con Facebook&rdquo; va a estar disponible cuando se complete la revisión
-          de Meta (App Review) para que cualquier cliente pueda autorizar sin pasos manuales.
+          Conectá tu cuenta de Instagram Business para publicar de verdad — inicio de sesión real con Facebook, sin copiar ningún token a mano.
+          Mientras la app de Meta esté en modo desarrollo, solo funciona para cuentas agregadas como Admin/Developer/Tester en el panel de Meta
+          (vos mismo, o clientes piloto que agregues a mano) — para autoservicio público hace falta que la app pase la revisión de Meta (App Review).
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        <a href="/api/meta/connect">
+          <Button className="avenor-gradient text-white hover:opacity-90">Conectar con Instagram</Button>
+        </a>
         {accounts.map((acc) => (
           <div key={acc.id} className="flex items-center justify-between rounded-lg border border-border p-3">
             <div>
@@ -70,6 +73,7 @@ export function SocialAccountsView({ accounts }: { accounts: SocialAccount[] }) 
 
         {showForm ? (
           <div className="space-y-3 rounded-lg border border-dashed border-border p-3">
+            <p className="text-xs text-muted-foreground">Avanzado/respaldo — solo si el botón de arriba no funciona todavía (ej. falta registrar la URL de redirect en el panel de Meta).</p>
             <input
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
               placeholder="ID de la cuenta de Instagram Business"
@@ -87,18 +91,16 @@ export function SocialAccountsView({ accounts }: { accounts: SocialAccount[] }) 
               <Button onClick={handleConnect} disabled={pending || !externalAccountId.trim() || !accessToken.trim()} className="avenor-gradient text-white hover:opacity-90">
                 {pending ? "Conectando..." : "Conectar"}
               </Button>
-              {accounts.length > 0 ? (
-                <Button variant="outline" onClick={() => setShowForm(false)}>
-                  Cancelar
-                </Button>
-              ) : null}
+              <Button variant="outline" onClick={() => setShowForm(false)}>
+                Cancelar
+              </Button>
             </div>
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
           </div>
         ) : (
-          <Button variant="outline" size="sm" onClick={() => setShowForm(true)}>
-            Conectar otra cuenta
-          </Button>
+          <button type="button" onClick={() => setShowForm(true)} className="block text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">
+            Conectar pegando un token manualmente (avanzado)
+          </button>
         )}
       </CardContent>
     </Card>
