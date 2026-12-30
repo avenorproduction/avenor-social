@@ -11,7 +11,7 @@ const SCOPES = "business_management,instagram_basic,instagram_content_publish,pa
 // registrada para los dos) — ver api/meta/callback/route.ts.
 export async function GET(request: NextRequest) {
   const brand = await getCurrentBrand();
-  if (!brand) return NextResponse.redirect(new URL("/login", request.url));
+  if (!brand) return NextResponse.redirect(new URL("/login", process.env.NEXT_PUBLIC_SITE_URL));
 
   const viaInstagram = request.nextUrl.searchParams.get("via") === "instagram";
   const rawState = randomBytes(16).toString("hex");

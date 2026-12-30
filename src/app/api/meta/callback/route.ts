@@ -19,7 +19,8 @@ export async function GET(request: NextRequest) {
   const metaError = request.nextUrl.searchParams.get("error_description") ?? request.nextUrl.searchParams.get("error");
   const expectedState = request.cookies.get("meta_oauth_state")?.value;
 
-  const settingsUrl = new URL("/settings", request.url);
+  // request.url no es confiable detrás del proxy de EasyPanel — dominio canónico fijo.
+  const settingsUrl = new URL("/settings", process.env.NEXT_PUBLIC_SITE_URL);
 
   if (metaError) {
     settingsUrl.searchParams.set("meta_error", metaError);
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
   }
 
   const brand = await getCurrentBrand();
-  if (!brand) return NextResponse.redirect(new URL("/login", request.url));
+  if (!brand) return NextResponse.redirect(new URL("/login", process.env.NEXT_PUBLIC_SITE_URL));
 
   if (state.startsWith("ig_")) {
     try {
