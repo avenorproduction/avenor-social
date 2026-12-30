@@ -42,6 +42,11 @@ Al completar esta fase, el flujo de 15 pasos de "criterios de aceptación" del s
 2. Super Admin completo (MRR, ARR, churn, simulador financiero). ✅ completo (2026-12-24).
 3. Segundo Industry Pack (candidatos: gastronomía o e-commerce, a definir con el usuario según demanda real). 🔄 replanteado (2026-12-24): decisión del usuario fue vender esto como SaaS genérico por rubro, no construir "Industry Packs" completos uno por uno — ver `docs/PROGRESS.md`. El enum cerrado de `industry` ya se sacó (cualquier rubro puede usar el producto hoy); lo que queda como pulido futuro opcional (no bloqueante) son sugerencias de catálogo/pillars por rubro.
 
+## Fase 5 — Concierge (UX conversacional)
+
+1. Chat full-screen como única UI, reemplazando el sidebar/navegación multi-pantalla — pedido directo del usuario ("como si fuera una AGI"). ✅ completo y verificado con dinero real (2026-12-29, ver `docs/PROGRESS.md`): soporte de tool-calling nuevo en el AI Gateway, orquestador con 11 herramientas reales (cada una llama a la misma función que ya usaba la UI vieja, mismo gate de QC/autonomía/presupuesto, sin bypass), saludo proactivo grounded en datos reales, UI de chat con resultados ricos (imagen/video) inline. Las 11 páginas viejas no se borraron, solo dejaron de estar linkeadas — siguen siendo la puerta manual para conectar Instagram/cambiar de plan/cambiar autonomía (excluidas del chat a propósito, por seguridad/riesgo).
+2. Hallazgo real durante la verificación, no bloqueante: el QC real (`qc.ts`) rechazó con su fail-safe documentado ("el LLM no parseó, rechazar por las dudas") en 2 de 3 corridas de prueba con un brief genérico — vale la pena revisar ese prompt para bajar la tasa de fallos de parseo, pero es un ítem separado del Concierge en sí.
+
 ## Explícitamente diferido (preparado con feature flags/interfaces, no código muerto)
 
 Publicidad paga, atención autónoma de mensajes, CRM, redes adicionales (TikTok/LinkedIn/YouTube), white label, analítica avanzada/GEO, integraciones externas adicionales — cada uno queda como interfaz TypeScript + feature flag apagado, nunca como UI que simula funcionar.
