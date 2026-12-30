@@ -273,3 +273,18 @@ De Fase 3, solo quedan los ítems genuinamente bloqueados por credenciales (íte
 Fase 3 completa en lo que no depende de esas credenciales. Pendiente de infraestructura, sin relación con el roadmap de producto: arreglar el dominio HTTPS (punto 1 de la sección de arriba).
 
 **Nota de dirección de producto (2026-12-24)**: el usuario planteó expandir el alcance a una plataforma inmobiliaria completa (ventas/CRM, gestión de brokers/multi-agente con comisiones), no solo marketing/CM. Decisión: terminar primero el producto de CM actual antes de empezar esa expansión — no arrancar schema/features de CRM sin que el usuario lo pida explícitamente de nuevo.
+
+### 2026-12-30 — Subir foto real en el chat + Creative Director como "Diseñador Gráfico" con visión
+
+Pedido directo del usuario tras investigar dos skills reales de GitHub (poster-generator-skill, graphic-base): adjuntar una foto en el chat y que el post la use de verdad, con un agente que decida qué hacer con ella — explícitamente "que eso lo analice el director creativo", no un default fijo por código.
+
+- **`chat_attachments`** (migración nueva, aplicada contra la base real por SSH/psql): fotos sueltas del chat sin ítem de catálogo asociado, reusando el bucket privado `brand-media` ya existente — cero cambios de RLS (el path sigue empezando con `brand_id`).
+- **`/api/concierge/upload`** (nuevo route handler): sube la foto server-side, mismo patrón ya probado en `uploadBrandItemMedia` (`catalog/actions.ts`).
+- **`concierge-chat.tsx`**: botón de adjuntar (clip) + preview con miniatura + botón de quitar; el envío nunca se bloquea mientras sube.
+- **El tool `generate_post` del Concierge** gana `attachmentId` opcional — viaja como una nota corta dentro del propio mensaje del turno (`[Foto adjunta: attachmentId="..."]`), sin inventar un mecanismo de estado nuevo; nunca se persiste ni se muestra al usuario, solo lo ve el modelo.
+- **Creative Director con visión real**: ya existía sin usar un bloque `{type:"image", url}` en el AI Gateway (Claude soporta visión) — ahora el Creative Director literalmente VE la foto real adjunta y decide `photoTreatment: "asIs" | "enhance"` él mismo, mirándola, nunca un comportamiento fijo. Si elige "enhance", se reusa `stageRoomImage` (`fal-ai/nano-banana-pro/edit`, ya en producción para el amoblado virtual de propiedades) con un prompt nuevo (`buildPhotoEnhancementPrompt`) que tiene el mismo candado de "nunca inventar geometría/objetos reales, nunca texto" que ya usa `video-producer.ts`.
+- **Motor de diseño (Satori)**: `background` pasa a ser un discriminated union (`gradient` | `image`) en vez de solo gradiente. Con foto, se agrega un velo oscuro parejo (`rgba(0,0,0,0.45)`, shape layer simple) y se fuerza texto blanco — decisión explícita de no samplear píxeles reales de la foto para contraste, un velo fijo alcanza y es la técnica estándar.
+- **Reels no cambian** — siguen con su propio camino (`brand_item_media` de un ítem de catálogo real).
+- **Decisiones de alcance explícitas**: sin loop de QA visual automático todavía (el poster-generator-skill investigado sí lo tiene, queda para después); la foto editada nunca se guarda aparte, solo se usa en memoria para componer la imagen final que sí se sube a `content-assets`.
+- Typecheck + lint + 14 tests + build en verde antes de deployar.
+- **Pendiente, explícito**: no se hizo todavía una verificación manual real de punta a punta (adjuntar una foto de verdad en producción y confirmar visualmente el resultado) — el usuario la va a probar él mismo.
