@@ -10,15 +10,16 @@ export function buildDesignDocument(input: {
   copy: CopywriterOutput;
   primaryColor: string | null;
   secondaryColor: string | null;
+  backgroundPhoto?: { dataUri: string };
 }): AvenorDesignDocument {
-  const { id, creative, copy, primaryColor, secondaryColor } = input;
+  const { id, creative, copy, primaryColor, secondaryColor, backgroundPhoto } = input;
   switch (creative.layoutFamily) {
     case "quote-minimal":
-      return buildQuoteMinimalDocument({ id, headline: creative.headline, primaryColor, secondaryColor });
+      return buildQuoteMinimalDocument({ id, headline: creative.headline, primaryColor, secondaryColor, backgroundPhoto });
     case "cta-banner":
-      return buildCtaBannerDocument({ id, headline: creative.headline, cta: copy.cta, primaryColor, secondaryColor });
+      return buildCtaBannerDocument({ id, headline: creative.headline, cta: copy.cta, primaryColor, secondaryColor, backgroundPhoto });
     case "announcement":
     default:
-      return buildAnnouncementDocument({ id, headline: creative.headline, highlight: creative.highlight, primaryColor, secondaryColor });
+      return buildAnnouncementDocument({ id, headline: creative.headline, highlight: creative.highlight, primaryColor, secondaryColor, backgroundPhoto });
   }
 }

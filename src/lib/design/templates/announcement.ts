@@ -16,6 +16,7 @@ export function buildAnnouncementDocument(input: {
   highlight: string | null;
   primaryColor: string | null;
   secondaryColor: string | null;
+  backgroundPhoto?: { dataUri: string };
 }): AvenorDesignDocument {
   const usesDefaultPalette = !input.primaryColor || !input.secondaryColor;
   const [colorA, colorB] = usesDefaultPalette
@@ -36,9 +37,19 @@ export function buildAnnouncementDocument(input: {
   }
 
   const highlight = input.highlight?.trim().slice(0, HIGHLIGHT_MAX_CHARS) || null;
-  const textColor = pickReadableTextColor([colorA, colorB]);
+  // Con foto de fondo no hay un color de fondo conocido para medir contraste
+  // (docs/DESIGN_ENGINE.md § 2) — se fuerza blanco y un velo oscuro detrás del
+  // texto garantiza la lectura, en vez de samplear píxeles reales de la foto.
+  const textColor = input.backgroundPhoto ? "#ffffff" : pickReadableTextColor([colorA, colorB]);
 
   const layers: AvenorDesignDocument["layers"] = [];
+
+  if (input.backgroundPhoto) {
+    // Velo parejo (no gradiente direccional) — la posición del headline varía
+    // entre familias de layout, un velo uniforme garantiza lectura sin tener
+    // que samplear ni afinar por posición (docs/DESIGN_ENGINE.md § 2).
+    layers.push({ kind: "shape", shape: "rect", position: { x: 0, y: 0, w: 1080, h: 1080 }, fill: "rgba(0,0,0,0.45)" });
+  }
 
   if (highlight) {
     layers.push({
@@ -70,7 +81,9 @@ export function buildAnnouncementDocument(input: {
     id: input.id,
     version: 1,
     format: "1080x1080",
-    background: { kind: "gradient", angleDeg: 135, stops: [{ color: colorA, offset: 0 }, { color: colorB, offset: 1 }] },
+    background: input.backgroundPhoto
+      ? { kind: "image", src: input.backgroundPhoto.dataUri }
+      : { kind: "gradient", angleDeg: 135, stops: [{ color: colorA, offset: 0 }, { color: colorB, offset: 1 }] },
     layers,
     safeZones: [],
     meta: { usesDefaultPalette, truncated },

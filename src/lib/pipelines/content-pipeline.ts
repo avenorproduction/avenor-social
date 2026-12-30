@@ -1,12 +1,16 @@
+import sharp from "sharp";
 import type { AnySupabaseClient } from "@/lib/supabase/types";
 import { runCopywriter } from "@/lib/agents/copywriter";
 import { runQualityControl } from "@/lib/agents/qc";
-import { runCreativeDirector } from "@/lib/agents/creative-director";
+import { runCreativeDirector, buildPhotoEnhancementPrompt } from "@/lib/agents/creative-director";
 import { runVideoProducer } from "@/lib/agents/video-producer";
+import { stageRoomImage } from "@/lib/ai-gateway/adapters/fal";
+import { recordUsage } from "@/lib/billing/credits";
 import { buildDesignDocument } from "@/lib/design/templates";
 import { renderDesignDocument } from "@/lib/design/render";
 import { evaluateAutonomyGate } from "@/lib/agents/autonomy";
 import { resolveConnectedSocialAccountId } from "@/lib/social/accounts";
+import { getPublicAssetUrl } from "@/lib/social/public-url";
 import type { BrandVisual, AutonomyRules } from "@/lib/schemas/brand-dna";
 
 export type ContentPipelineBrand = { id: string; organization_id: string; autonomy_level: number };
@@ -18,7 +22,13 @@ export type ContentPipelineInput = {
   kind?: "post" | "story" | "carousel" | "reel";
   workflowRunId?: string;
   suggestedDate?: string;
+  /** Foto real adjuntada en el chat (tabla chat_attachments), para posts estáticos — nunca para reels. */
+  attachmentId?: string;
 };
+
+function toDataUri(buffer: Buffer, contentType: string): string {
+  return `data:${contentType};base64,${buffer.toString("base64")}`;
+}
 
 function defaultTargetDate(suggestedDate: string | undefined, rules: AutonomyRules | undefined): Date {
   const hour = rules?.autoScheduleHours?.startHour ?? 10;
@@ -46,7 +56,7 @@ function defaultTargetDate(suggestedDate: string | undefined, rules: AutonomyRul
  * de `brands` leída por el worker).
  */
 export async function runContentPipeline(supabase: AnySupabaseClient, brand: ContentPipelineBrand, input: ContentPipelineInput) {
-  const { objective, brief, brandItemId, workflowRunId } = input;
+  const { objective, brief, brandItemId, workflowRunId, attachmentId } = input;
   const kind = input.kind ?? "post";
 
   // Fase 2 ítem 4: si viene de un ítem real del catálogo, se traen sus datos
@@ -198,16 +208,70 @@ export async function runContentPipeline(supabase: AnySupabaseClient, brand: Con
       }
     }
   } else if (qc.approved) {
-    const cdResult = await runCreativeDirector(supabase, { brandId: brand.id, copy: result.data });
+    // Foto real adjuntada en el chat (nunca para reels, que ya tienen su
+    // propio camino con brand_item_media) — el Creative Director la ve de
+    // verdad (visión) y decide él mismo si usarla tal cual o pedir una
+    // mejora, antes de que el render final la componga (docs/PROGRESS.md
+    // 2026-12-30 "Creative Director como Diseñador Gráfico").
+    let originalPhotoBuffer: Buffer | null = null;
+    let photoUrl: string | undefined;
+    if (attachmentId) {
+      const { data: attachment } = await supabase.from("chat_attachments").select("storage_key").eq("id", attachmentId).eq("brand_id", brand.id).maybeSingle();
+      if (attachment) {
+        const { data: blob } = await supabase.storage.from("brand-media").download(attachment.storage_key);
+        if (blob) {
+          originalPhotoBuffer = Buffer.from(await blob.arrayBuffer());
+          photoUrl = await getPublicAssetUrl(supabase, "brand-media", attachment.storage_key);
+        }
+      }
+    }
+
+    const cdResult = await runCreativeDirector(supabase, { brandId: brand.id, copy: result.data, photoUrl });
     if (cdResult.ok) {
       const { data: profile } = await supabase.from("brand_profiles").select("data").eq("brand_id", brand.id).maybeSingle();
       const visual = (profile?.data as { visual?: BrandVisual } | null)?.visual;
+
+      let backgroundPhoto: { dataUri: string } | undefined;
+      if (originalPhotoBuffer) {
+        let finalPhotoBuffer = originalPhotoBuffer;
+        if (cdResult.data.photoTreatment === "enhance" && cdResult.data.photoEnhancementStyle) {
+          const { data: enhanceRun } = await supabase
+            .from("agent_runs")
+            .insert({ brand_id: brand.id, agent_key: "photo-enhancer", input: { photoEnhancementStyle: cdResult.data.photoEnhancementStyle }, status: "running", started_at: new Date().toISOString() })
+            .select("id")
+            .single();
+          const prompt = buildPhotoEnhancementPrompt(cdResult.data.photoEnhancementStyle);
+          const enhanceResult = await stageRoomImage({ imageUrl: toDataUri(originalPhotoBuffer, "image/jpeg"), prompt });
+          const enhancedRes = await fetch(enhanceResult.imageUrl);
+          finalPhotoBuffer = Buffer.from(await enhancedRes.arrayBuffer());
+          if (enhanceRun) {
+            await supabase
+              .from("agent_runs")
+              .update({ status: "succeeded", finished_at: new Date().toISOString(), cost_usd: enhanceResult.costUsd, model_used: "fal-ai/nano-banana-pro/edit" })
+              .eq("id", enhanceRun.id);
+            await recordUsage(supabase, {
+              organizationId: brand.organization_id,
+              brandId: brand.id,
+              agentRunId: enhanceRun.id,
+              provider: "fal",
+              model: "fal-ai/nano-banana-pro/edit",
+              units: 1,
+              unitType: "image",
+              costUsd: enhanceResult.costUsd,
+            });
+          }
+        }
+        const fittedBuffer = await sharp(finalPhotoBuffer).resize(1080, 1080, { fit: "cover" }).jpeg({ quality: 90 }).toBuffer();
+        backgroundPhoto = { dataUri: toDataUri(fittedBuffer, "image/jpeg") };
+      }
+
       const doc = buildDesignDocument({
         id: version.id,
         creative: cdResult.data,
         copy: result.data,
         primaryColor: visual?.primaryColor ?? null,
         secondaryColor: visual?.secondaryColor ?? null,
+        backgroundPhoto,
       });
 
       try {

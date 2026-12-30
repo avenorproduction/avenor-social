@@ -28,6 +28,11 @@ export const creativeDirectorOutputSchema = z.object({
   headline: z.string(), // versión corta del copy para la imagen — el caption completo no entra en un post de 1080x1080
   highlight: z.string().nullable(), // tag/badge corto opcional (ej: "NUEVO", "OFERTA"), null si no aplica
   layoutFamily: z.enum(["announcement", "quote-minimal", "cta-banner"]), // familia de composición — docs/DESIGN_ENGINE.md § 1
+  // Solo cuando se adjuntó una foto real (el CD la ve de verdad, bloque de
+  // imagen en el mensaje) — decisión del usuario 2026-12-30: no es un default
+  // fijo por código, lo decide el propio agente mirando la foto.
+  photoTreatment: z.enum(["asIs", "enhance"]).nullable(),
+  photoEnhancementStyle: z.string().nullable(), // frase corta en inglés, solo si photoTreatment === "enhance"
 });
 export type CreativeDirectorOutput = z.infer<typeof creativeDirectorOutputSchema>;
 

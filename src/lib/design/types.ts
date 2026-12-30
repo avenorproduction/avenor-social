@@ -54,15 +54,28 @@ const gradientOverlayLayerSchema = z.object({
 export const layerSchema = z.discriminatedUnion("kind", [textLayerSchema, shapeLayerSchema, gradientOverlayLayerSchema]);
 export type Layer = z.infer<typeof layerSchema>;
 
+const gradientBackgroundSchema = z.object({
+  kind: z.literal("gradient"),
+  angleDeg: z.number().default(135),
+  stops: z.array(gradientStopSchema).min(2),
+});
+
+const imageBackgroundSchema = z.object({
+  kind: z.literal("image"),
+  // Data URI (base64) — Satori necesita el buffer en el propio árbol, no una
+  // URL que fetchee en el momento (mismo motivo que loadFonts() usa buffers
+  // crudos para las fuentes, ver render.tsx).
+  src: z.string(),
+});
+
+const backgroundSchema = z.discriminatedUnion("kind", [gradientBackgroundSchema, imageBackgroundSchema]);
+export type Background = z.infer<typeof backgroundSchema>;
+
 export const avenorDesignDocumentSchema = z.object({
   id: z.string(),
   version: z.number().int().positive(),
   format: z.enum(["1080x1080", "1080x1350", "1080x1920", "1920x1080"]),
-  background: z.object({
-    kind: z.literal("gradient"), // kind "image" llega cuando exista el pipeline de fotos reales — docs/DESIGN_ENGINE.md § 2
-    angleDeg: z.number().default(135),
-    stops: z.array(gradientStopSchema).min(2),
-  }),
+  background: backgroundSchema,
   layers: z.array(layerSchema),
   safeZones: z.array(rectSchema).default([]),
   meta: z.object({

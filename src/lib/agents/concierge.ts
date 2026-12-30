@@ -59,7 +59,7 @@ const TOOLS: ToolDefinition[] = [
   },
   {
     name: "generate_post",
-    description: "Genera contenido real (copy + diseño o video) para redes sociales, opcionalmente sobre un ítem del catálogo. Corre el pipeline completo: Copywriter, control de calidad, diseño/video real.",
+    description: "Genera contenido real (copy + diseño o video) para redes sociales, opcionalmente sobre un ítem del catálogo o sobre una foto adjuntada en el chat. Corre el pipeline completo: Copywriter, control de calidad, diseño/video real.",
     inputSchema: {
       type: "object",
       properties: {
@@ -67,6 +67,7 @@ const TOOLS: ToolDefinition[] = [
         brief: { type: "string", description: "De qué tiene que hablar, tono, detalles reales a incluir" },
         brandItemId: { type: "string", description: "ID del ítem del catálogo al que hace referencia, si corresponde (usar list_brand_items para encontrarlo por nombre)" },
         kind: { type: "string", enum: ["post", "story", "carousel", "reel"], description: "Default 'post' si no se especifica" },
+        attachmentId: { type: "string", description: "ID de una foto adjuntada en este chat (viene como '[Foto adjunta: attachmentId=\"...\"]' en el mensaje del usuario) para usar como fondo real del diseño. Nunca para 'reel'." },
       },
       required: ["objective", "brief"],
     },
@@ -113,6 +114,7 @@ const TOOL_EXECUTORS: Record<string, (input: ToolInput) => Promise<unknown>> = {
       brief: input.brief as string,
       brandItemId: input.brandItemId as string | undefined,
       kind: input.kind as "post" | "story" | "carousel" | "reel" | undefined,
+      attachmentId: input.attachmentId as string | undefined,
     }),
   list_recent_content: () => listRecentContent(),
   submit_approval: (input) => submitApproval(input.contentItemId as string, input.decision as "approved" | "rejected", input.comment as string | undefined),

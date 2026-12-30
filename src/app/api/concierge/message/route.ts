@@ -8,7 +8,7 @@ import { listScheduledPosts } from "@/app/(app)/calendar/actions";
 import { runConciergeTurn, type ConciergeStoredMessage, type ConciergeToolExchange } from "@/lib/agents/concierge";
 import type { AnySupabaseClient } from "@/lib/supabase/types";
 
-const bodySchema = z.object({ text: z.string().min(1).max(4000).nullable() });
+const bodySchema = z.object({ text: z.string().min(1).max(4000).nullable(), attachmentId: z.string().uuid().optional() });
 
 const PROACTIVE_STALE_MS = 6 * 60 * 60 * 1000;
 
@@ -70,6 +70,16 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ ok: false, error: "Mensaje inválido" }, { status: 400 });
   const userText = parsed.data.text;
 
+  // Nota corta para que el modelo sepa que hay una foto real adjunta y pueda
+  // pasarla a generate_post si corresponde — sin un mecanismo de estado
+  // nuevo, la referencia viaja en el propio turno (ver concierge.ts). Nunca
+  // se persiste ni se muestra al usuario, solo se la ve el modelo.
+  let userTextForModel = userText;
+  if (parsed.data.attachmentId && userText !== null) {
+    const { data: attachment } = await supabase.from("chat_attachments").select("id").eq("id", parsed.data.attachmentId).eq("brand_id", brand.id).maybeSingle();
+    if (attachment) userTextForModel = `${userText}\n\n[Foto adjunta: attachmentId="${attachment.id}"]`;
+  }
+
   const { data: historyRows } = await supabase
     .from("concierge_messages")
     .select("role, content, tool_blocks, created_at")
@@ -87,7 +97,7 @@ export async function POST(request: Request) {
   const isStale = !lastRow || Date.now() - new Date(lastRow.created_at).getTime() > PROACTIVE_STALE_MS;
   const proactiveContext = userText === null && isStale ? await buildProactiveContext(supabase, brand) : undefined;
 
-  const result = await runConciergeTurn(supabase, brand, history, userText, proactiveContext);
+  const result = await runConciergeTurn(supabase, brand, history, userTextForModel, proactiveContext);
   if (!result.ok) return NextResponse.json(result);
 
   if (userText !== null) {

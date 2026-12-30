@@ -14,6 +14,7 @@ export function buildCtaBannerDocument(input: {
   cta: string;
   primaryColor: string | null;
   secondaryColor: string | null;
+  backgroundPhoto?: { dataUri: string };
 }): AvenorDesignDocument {
   const usesDefaultPalette = !input.primaryColor || !input.secondaryColor;
   const [colorA, colorB] = usesDefaultPalette
@@ -32,7 +33,7 @@ export function buildCtaBannerDocument(input: {
   const cta = input.cta.trim().slice(0, CTA_MAX_CHARS) || "Más información";
   if (input.cta.trim().length > CTA_MAX_CHARS) truncated = true;
 
-  const textColor = pickReadableTextColor([colorA, colorB]);
+  const textColor = input.backgroundPhoto ? "#ffffff" : pickReadableTextColor([colorA, colorB]);
   // La barra de CTA es siempre el color de texto invertido con fondo sólido
   // del color de marca más oscuro de los dos — nunca transparente, tiene que
   // leerse como un botón incluso si el fondo detrás varía.
@@ -40,6 +41,9 @@ export function buildCtaBannerDocument(input: {
   const barTextColor = textColor === "#ffffff" ? colorB : "#ffffff";
 
   const layers: AvenorDesignDocument["layers"] = [
+    ...(input.backgroundPhoto
+      ? [{ kind: "shape" as const, shape: "rect" as const, position: { x: 0, y: 0, w: 1080, h: 1080 }, fill: "rgba(0,0,0,0.45)" }]
+      : []),
     {
       kind: "text",
       content: headline,
@@ -68,7 +72,9 @@ export function buildCtaBannerDocument(input: {
     id: input.id,
     version: 1,
     format: "1080x1080",
-    background: { kind: "gradient", angleDeg: 135, stops: [{ color: colorA, offset: 0 }, { color: colorB, offset: 1 }] },
+    background: input.backgroundPhoto
+      ? { kind: "image", src: input.backgroundPhoto.dataUri }
+      : { kind: "gradient", angleDeg: 135, stops: [{ color: colorA, offset: 0 }, { color: colorB, offset: 1 }] },
     layers,
     safeZones: [],
     meta: { usesDefaultPalette, truncated },

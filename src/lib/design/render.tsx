@@ -54,7 +54,10 @@ function layerToElement(layer: Layer) {
 
 export async function renderDesignDocument(doc: AvenorDesignDocument): Promise<{ jpeg: Buffer; width: number; height: number }> {
   const { width, height } = FORMAT_DIMENSIONS[doc.format];
-  const bgStops = doc.background.stops.map((s) => `${s.color} ${Math.round(s.offset * 100)}%`).join(", ");
+  const backgroundStyle =
+    doc.background.kind === "gradient"
+      ? { backgroundImage: `linear-gradient(${doc.background.angleDeg}deg, ${doc.background.stops.map((s) => `${s.color} ${Math.round(s.offset * 100)}%`).join(", ")})` }
+      : {};
 
   const tree = (
     <div
@@ -63,9 +66,13 @@ export async function renderDesignDocument(doc: AvenorDesignDocument): Promise<{
         height,
         display: "flex",
         position: "relative",
-        backgroundImage: `linear-gradient(${doc.background.angleDeg}deg, ${bgStops})`,
+        ...backgroundStyle,
       }}
     >
+      {doc.background.kind === "image" ? (
+        // eslint-disable-next-line @next/next/no-img-element -- Satori no es un DOM real, no corresponde next/image acá.
+        <img src={doc.background.src} alt="" width={width} height={height} style={{ position: "absolute", inset: 0, objectFit: "cover" }} />
+      ) : null}
       {doc.layers.map((layer, i) => (
         <div key={i} style={{ position: "absolute", inset: 0, display: "flex" }}>
           {layerToElement(layer)}

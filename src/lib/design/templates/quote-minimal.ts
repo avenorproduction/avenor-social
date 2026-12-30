@@ -12,6 +12,7 @@ export function buildQuoteMinimalDocument(input: {
   headline: string;
   primaryColor: string | null;
   secondaryColor: string | null;
+  backgroundPhoto?: { dataUri: string };
 }): AvenorDesignDocument {
   const usesDefaultPalette = !input.primaryColor || !input.secondaryColor;
   const [colorA, colorB] = usesDefaultPalette
@@ -27,9 +28,12 @@ export function buildQuoteMinimalDocument(input: {
     truncated = true;
   }
 
-  const textColor = pickReadableTextColor([colorA, colorB]);
+  const textColor = input.backgroundPhoto ? "#ffffff" : pickReadableTextColor([colorA, colorB]);
 
   const layers: AvenorDesignDocument["layers"] = [
+    ...(input.backgroundPhoto
+      ? [{ kind: "shape" as const, shape: "rect" as const, position: { x: 0, y: 0, w: 1080, h: 1080 }, fill: "rgba(0,0,0,0.45)" }]
+      : []),
     {
       kind: "shape",
       shape: "rect",
@@ -51,7 +55,9 @@ export function buildQuoteMinimalDocument(input: {
     id: input.id,
     version: 1,
     format: "1080x1080",
-    background: { kind: "gradient", angleDeg: 135, stops: [{ color: colorA, offset: 0 }, { color: colorB, offset: 1 }] },
+    background: input.backgroundPhoto
+      ? { kind: "image", src: input.backgroundPhoto.dataUri }
+      : { kind: "gradient", angleDeg: 135, stops: [{ color: colorA, offset: 0 }, { color: colorB, offset: 1 }] },
     layers,
     safeZones: [],
     meta: { usesDefaultPalette, truncated },
