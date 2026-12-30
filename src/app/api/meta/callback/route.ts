@@ -35,7 +35,8 @@ export async function GET(request: NextRequest) {
 
   if (state.startsWith("ig_")) {
     try {
-      const igRedirectUri = new URL("/api/meta/callback", request.url).toString();
+      // request.url no es confiable detrás del proxy de EasyPanel — dominio canónico fijo.
+      const igRedirectUri = new URL("/api/meta/callback", process.env.NEXT_PUBLIC_SITE_URL).toString();
       const connectedCount = await connectViaInstagramUnifiedLogin(code, igRedirectUri, brand.id);
       settingsUrl.searchParams.set("meta_connected", String(connectedCount));
     } catch (err) {
@@ -46,7 +47,8 @@ export async function GET(request: NextRequest) {
     return igResponse;
   }
 
-  const redirectUri = new URL("/api/meta/callback", request.url).toString();
+  // request.url no es confiable detrás del proxy de EasyPanel — dominio canónico fijo.
+  const redirectUri = new URL("/api/meta/callback", process.env.NEXT_PUBLIC_SITE_URL).toString();
 
   try {
     const shortLivedRes = await fetch(

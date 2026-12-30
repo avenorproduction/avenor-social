@@ -16,7 +16,10 @@ export async function GET(request: NextRequest) {
   const viaInstagram = request.nextUrl.searchParams.get("via") === "instagram";
   const rawState = randomBytes(16).toString("hex");
   const state = viaInstagram ? `ig_${rawState}` : rawState;
-  const redirectUri = new URL("/api/meta/callback", request.url).toString();
+  // request.url no es confiable detrás del proxy de EasyPanel (terminó resolviendo
+  // "localhost:3000" en producción aunque se entre por avenorsocial.com, confirmado
+  // a mano 2026-12-29) — se arma siempre contra el dominio canónico fijo.
+  const redirectUri = new URL("/api/meta/callback", process.env.NEXT_PUBLIC_SITE_URL).toString();
   const authUrl = new URL("https://www.facebook.com/v27.0/dialog/oauth");
   authUrl.searchParams.set("client_id", process.env.META_APP_ID!);
   authUrl.searchParams.set("redirect_uri", redirectUri);
