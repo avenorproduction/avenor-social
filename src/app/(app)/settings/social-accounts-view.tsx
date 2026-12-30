@@ -45,15 +45,20 @@ export function SocialAccountsView({ accounts }: { accounts: SocialAccount[] }) 
       <CardHeader>
         <CardTitle>Cuentas sociales</CardTitle>
         <CardDescription>
-          Conectá tu cuenta de Instagram Business para publicar de verdad — inicio de sesión real con Facebook, sin copiar ningún token a mano.
+          Conectá tu cuenta de Instagram Business para publicar de verdad — inicio de sesión real, sin copiar ningún token a mano.
           Mientras la app de Meta esté en modo desarrollo, solo funciona para cuentas agregadas como Admin/Developer/Tester en el panel de Meta
           (vos mismo, o clientes piloto que agregues a mano) — para autoservicio público hace falta que la app pase la revisión de Meta (App Review).
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <a href="/api/meta/connect">
-          <Button className="avenor-gradient text-white hover:opacity-90">Conectar con Instagram</Button>
-        </a>
+        <div className="flex flex-wrap gap-2">
+          <a href="/api/meta/connect">
+            <Button className="avenor-gradient text-white hover:opacity-90">Conectar con Facebook</Button>
+          </a>
+          <a href="/api/meta/connect?via=instagram">
+            <Button variant="outline">Conectar directo con Instagram (sin Página de Facebook)</Button>
+          </a>
+        </div>
         {accounts.map((acc) => (
           <div key={acc.id} className="flex items-center justify-between rounded-lg border border-border p-3">
             <div>

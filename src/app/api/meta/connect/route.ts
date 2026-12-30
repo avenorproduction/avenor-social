@@ -7,18 +7,27 @@ import { getCurrentBrand } from "@/lib/brand";
 // el intercambio code->token pasa server-to-server en el callback.
 const SCOPES = "business_management,instagram_basic,instagram_content_publish,pages_read_engagement,pages_show_list";
 
+// "ig_" al frente del state distingue este flujo en el callback (misma redirect_uri
+// registrada para los dos) — ver api/meta/callback/route.ts.
 export async function GET(request: NextRequest) {
   const brand = await getCurrentBrand();
   if (!brand) return NextResponse.redirect(new URL("/login", request.url));
 
-  const state = randomBytes(16).toString("hex");
+  const viaInstagram = request.nextUrl.searchParams.get("via") === "instagram";
+  const rawState = randomBytes(16).toString("hex");
+  const state = viaInstagram ? `ig_${rawState}` : rawState;
   const redirectUri = new URL("/api/meta/callback", request.url).toString();
   const authUrl = new URL("https://www.facebook.com/v27.0/dialog/oauth");
   authUrl.searchParams.set("client_id", process.env.META_APP_ID!);
   authUrl.searchParams.set("redirect_uri", redirectUri);
-  authUrl.searchParams.set("scope", SCOPES);
   authUrl.searchParams.set("response_type", "code");
   authUrl.searchParams.set("state", state);
+  if (viaInstagram) {
+    // La config ya define los permisos — sin "scope" (docs: instagram-api-with-unified-login/authentication).
+    authUrl.searchParams.set("config_id", process.env.META_IG_LOGIN_CONFIG_ID!);
+  } else {
+    authUrl.searchParams.set("scope", SCOPES);
+  }
 
   const response = NextResponse.redirect(authUrl);
   response.cookies.set("meta_oauth_state", state, { httpOnly: true, maxAge: 600, path: "/", sameSite: "lax" });

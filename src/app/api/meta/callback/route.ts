@@ -33,6 +33,18 @@ export async function GET(request: NextRequest) {
   const brand = await getCurrentBrand();
   if (!brand) return NextResponse.redirect(new URL("/login", request.url));
 
+  if (state.startsWith("ig_")) {
+    try {
+      const connectedCount = await connectViaInstagramUnifiedLogin(code, brand.id);
+      settingsUrl.searchParams.set("meta_connected", String(connectedCount));
+    } catch (err) {
+      settingsUrl.searchParams.set("meta_error", err instanceof Error ? err.message : String(err));
+    }
+    const igResponse = NextResponse.redirect(settingsUrl);
+    igResponse.cookies.delete("meta_oauth_state");
+    return igResponse;
+  }
+
   const redirectUri = new URL("/api/meta/callback", request.url).toString();
 
   try {
@@ -82,4 +94,41 @@ export async function GET(request: NextRequest) {
   const response = NextResponse.redirect(settingsUrl);
   response.cookies.delete("meta_oauth_state");
   return response;
+}
+
+/**
+ * "API de Instagram (inicio de sesión unificado)" — conecta cuentas de Instagram
+ * Business/Creator sin pasar por una Página de Facebook (docs/PROGRESS.md 2026-12-29).
+ * Un solo intercambio de código (sin paso de "larga duración": el token de sistema
+ * de esta configuración tiene caducidad "Nunca") y las cuentas se listan directo,
+ * sin Páginas de por medio. Fuente: developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/authentication
+ */
+async function connectViaInstagramUnifiedLogin(code: string, brandId: string): Promise<number> {
+  const tokenRes = await fetch(
+    `https://graph.facebook.com/${GRAPH_API_VERSION}/oauth/access_token?` +
+      new URLSearchParams({ client_id: process.env.META_APP_ID!, client_secret: process.env.META_APP_SECRET!, code }),
+  );
+  const token = (await tokenRes.json()) as { access_token?: string; error?: { message: string } };
+  if (!token.access_token) throw new Error(token.error?.message ?? "Meta no devolvió un token de acceso");
+
+  const accountsRes = await fetch(
+    `https://graph.facebook.com/${GRAPH_API_VERSION}/me/assigned_instagram_accounts?fields=id,username&access_token=${token.access_token}`,
+  );
+  const accountsData = (await accountsRes.json()) as { data?: { id: string; username?: string }[]; error?: { message: string } };
+  const accounts = accountsData.data ?? [];
+  if (accounts.length === 0) throw new Error(accountsData.error?.message ?? "No se encontró ninguna cuenta de Instagram Business conectada a tu Portfolio empresarial.");
+
+  const supabase = await createClient();
+  let connectedCount = 0;
+  for (const account of accounts) {
+    await supabase.from("social_accounts").insert({
+      brand_id: brandId,
+      platform: "instagram",
+      external_account_id: account.id,
+      access_token_encrypted: token.access_token,
+      status: "connected",
+    });
+    connectedCount++;
+  }
+  return connectedCount;
 }

@@ -219,6 +219,17 @@ Pedido directo del usuario tras probar la app: "lo veo muy técnico... debería 
 - **Pendiente, honesto**: el rechazo real de QC en 2/3 corridas con un brief genérico sugiere que vale la pena revisar el prompt de `qc.ts` para bajarle la tasa de fallos de parseo — no se tocó hoy, es un ítem separado, no bloqueante para este feature.
 - Typecheck + lint + build + los 14 tests unitarios siguen verdes.
 
+### 2026-12-29 (cont. 2) — Segunda vía de conexión: "API de Instagram (inicio de sesión unificado)"
+
+El flujo de Facebook Login existente (ítem 198 arriba) exige que la cuenta de Instagram del cliente tenga una Página de Facebook vinculada — cada vez más común que las cuentas profesionales de Instagram no la tengan. Se agregó un segundo camino en el panel de Meta ("Casos de uso" → "Administrar mensajes y contenido en Instagram" → pestaña "API setup with Unified login"), confirmado con la doc oficial de Meta antes de codear (no asumido de memoria): `developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/authentication`.
+
+- Requiere un Portfolio empresarial conectado a la app (paso nuevo en el panel de Meta, hecho hoy) y una configuración (`config_id`) separada del `META_APP_ID`/`META_APP_SECRET` de siempre — el mismo App ID de Facebook sirve para los dos flujos, solo cambia el parámetro `config_id` en el diálogo de OAuth. Guardado en `.env.local` como `META_IG_LOGIN_CONFIG_ID`.
+- **`src/app/api/meta/connect/route.ts`**: con `?via=instagram`, arma la URL de diálogo con `config_id` en vez de `scope` (la configuración ya define los permisos) y prefija el `state` con `ig_` para que el callback distinga el flujo — ambos comparten la misma `redirect_uri` ya registrada en el panel de Meta.
+- **`src/app/api/meta/callback/route.ts`**: nueva función `connectViaInstagramUnifiedLogin()` — un solo intercambio de código a `graph.facebook.com/oauth/access_token` (sin el paso de "larga duración" del flujo de Páginas: el token de sistema de esta configuración tiene caducidad "Nunca", confirmado en el panel) y lista las cuentas directo con `GET /me/assigned_instagram_accounts`, sin pasar por `/me/accounts` de Páginas.
+- **Settings**: segundo botón, "Conectar directo con Instagram (sin Página de Facebook)", al lado del de Facebook — ninguno reemplaza al otro.
+- **Pendiente, explícito**: falta agregar una cuenta de prueba (tester) en la pestaña Roles del panel de Meta y hacer una prueba real de punta a punta con una cuenta de Instagram sin Página vinculada — no verificado todavía con una conexión real, solo el código y el typecheck.
+- Typecheck limpio (`npx tsc --noEmit`).
+
 ## La historia de hoy — 3 bugs reales encontrados y arreglados (para no repetir el camino mañana)
 
 1. **El compose oficial de EasyPanel no publica NINGÚN puerto** (`ports:`/`expose:` ausentes en los 13 servicios) → el campo `"service"` del dominio de EasyPanel queda vacío siempre → 502 "service not reachable" aunque todo el stack esté sano adentro. Encontrado leyendo el `docker-compose.yml` línea por línea. **Arreglado**: forkeé `easypanel-io/compose` a `avenorproduction/compose` (con tu GitHub token), agregué `ports: ["8000:8000"]` a Kong en la rama `avenor-social-fix`, y apunté el source de EasyPanel ahí. Confirmado: Kong responde de verdad en `http://2.25.120.117:8000`.
