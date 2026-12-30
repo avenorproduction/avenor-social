@@ -15,6 +15,7 @@ const DEFAULT_MODEL_BY_TASK: Record<AITask, ModelSelection> = {
   "performance-analyst.report": { provider: "anthropic", model: "claude-sonnet-5-5" },
   "image.edit": { provider: "fal", model: "fal-ai/nano-banana-pro/edit" },
   "video.generate": { provider: "fal", model: "fal-ai/kling-video/v3/pro/image-to-video" },
+  "concierge.chat": { provider: "anthropic", model: "claude-sonnet-5-5" },
 };
 
 export function selectModel(input: ModelSelectionInput): ModelSelection {

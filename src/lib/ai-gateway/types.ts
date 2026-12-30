@@ -8,7 +8,8 @@ export type AITask =
   | "qc.review"
   | "performance-analyst.report"
   | "image.edit"
-  | "video.generate";
+  | "video.generate"
+  | "concierge.chat";
 
 export type UnitType = "token_in" | "token_out" | "image" | "video_second";
 

@@ -1,7 +1,9 @@
 import { getPrice } from "./pricing";
 import { selectModel } from "./rules";
 import { InsufficientBudgetError, type ModelSelectionInput } from "./types";
-import { callAnthropic } from "./adapters/anthropic";
+import { callAnthropic, type AnthropicToolDefinition, type AnthropicToolChoice } from "./adapters/anthropic";
+
+export type { AnthropicToolDefinition as ToolDefinition, AnthropicToolChoice as ToolChoice };
 
 export { InsufficientBudgetError };
 export type * from "./types";
@@ -32,7 +34,11 @@ export function assertBudget(estimatedCostUsd: number, remainingBudgetUsd: numbe
   }
 }
 
-export type GenerateTextContentBlock = { type: "text"; text: string } | { type: "image"; url: string };
+export type GenerateTextContentBlock =
+  | { type: "text"; text: string }
+  | { type: "image"; url: string }
+  | { type: "tool_use"; id: string; name: string; input: unknown }
+  | { type: "tool_result"; toolUseId: string; content: string; isError?: boolean };
 
 export type GenerateTextInput = ModelSelectionInput & {
   system: string;
@@ -40,10 +46,16 @@ export type GenerateTextInput = ModelSelectionInput & {
   maxTokens: number;
   /** Estimación de tokens de entrada para el chequeo de presupuesto previo — no hace falta exacta, solo conservadora. */
   estimatedInputTokens: number;
+  /** Sin esto, el comportamiento es idéntico al de siempre — ningún agente existente lo pasa (docs/AI_AGENTS.md § Concierge). */
+  tools?: AnthropicToolDefinition[];
+  toolChoice?: AnthropicToolChoice;
 };
 
 export type GenerateTextResult = {
   text: string;
+  /** Vacío si no se pasaron `tools`. */
+  toolUses: { id: string; name: string; input: unknown }[];
+  stopReason: string | null;
   provider: string;
   model: string;
   inputTokens: number;
@@ -72,10 +84,19 @@ export async function generateText(input: GenerateTextInput): Promise<GenerateTe
   const worstCaseCostUsd = input.estimatedInputTokens * inPrice.priceUsd + input.maxTokens * outPrice.priceUsd;
   assertBudget(worstCaseCostUsd, input.remainingBudgetUsd);
 
-  const result = await callAnthropic({ model, system: input.system, messages: input.messages, maxTokens: input.maxTokens });
+  const result = await callAnthropic({
+    model,
+    system: input.system,
+    messages: input.messages,
+    maxTokens: input.maxTokens,
+    tools: input.tools,
+    toolChoice: input.toolChoice,
+  });
 
   return {
     text: result.text,
+    toolUses: result.toolUses,
+    stopReason: result.stopReason,
     provider,
     model,
     inputTokens: result.inputTokens,
