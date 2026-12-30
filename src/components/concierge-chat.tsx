@@ -41,6 +41,13 @@ export function ConciergeChat({
   const router = useRouter();
   const bottomRef = useRef<HTMLDivElement>(null);
   const triggeredRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // El input nunca se deshabilita (ver abajo) — igual lo reenfocamos después de
+  // mandar y de recibir la respuesta, por si el navegador le sacó el foco solo.
+  useEffect(() => {
+    if (!pending) inputRef.current?.focus();
+  }, [pending]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -64,6 +71,7 @@ export function ConciergeChat({
     if (!text || pending) return;
     setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "user", content: text, richResults: [] }]);
     setInput("");
+    inputRef.current?.focus();
     setPending(true);
     sendConciergeMessage(text)
       .then((res) => {
@@ -114,26 +122,45 @@ export function ConciergeChat({
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-6">
         {messages.map((m) => (
-          <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+          <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
             <div className={`max-w-lg space-y-2 rounded-2xl px-4 py-2.5 text-sm ${m.role === "user" ? "avenor-gradient text-white" : "bg-muted text-foreground"}`}>
               <p className="whitespace-pre-wrap">{m.content}</p>
-              {m.richResults.map((r, i) =>
+              {m.richResults.map((r, ri) =>
                 r.type === "image" ? (
                   // eslint-disable-next-line @next/next/no-img-element -- URL firmada de Storage, no un asset estático de Next.
-                  <img key={i} src={r.url} alt="" className="max-w-xs rounded-lg" />
+                  <img key={ri} src={r.url} alt="" className="max-w-xs rounded-lg" />
                 ) : (
-                  <video key={i} src={r.url} controls className="max-w-xs rounded-lg" />
+                  <video key={ri} src={r.url} controls className="max-w-xs rounded-lg" />
                 ),
               )}
             </div>
+            {m.role === "user" ? (
+              <span className="mt-1 flex items-center gap-1 pr-1 text-[11px] text-muted-foreground">
+                Visto
+                <svg viewBox="0 0 16 11" className="size-3 fill-current">
+                  <path d="M11.3 0.3 4.6 7 2.7 5.1a1 1 0 0 0-1.4 1.4l2.6 2.6a1 1 0 0 0 1.4 0l7.4-7.4a1 1 0 0 0-1.4-1.4Z" />
+                  <path d="M15.3 0.3 8.6 7l-.6-.6 1-1 6-6a1 1 0 0 1 1.3 1Z" />
+                </svg>
+              </span>
+            ) : null}
           </div>
         ))}
-        {pending ? <p className="text-xs text-muted-foreground">pensando...</p> : null}
+        {pending ? (
+          <div className="flex justify-start">
+            <div className="flex items-center gap-1 rounded-2xl bg-muted px-4 py-3">
+              <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.3s]" />
+              <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.15s]" />
+              <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/60" />
+            </div>
+          </div>
+        ) : null}
         <div ref={bottomRef} />
       </div>
 
       <div className="flex items-center gap-2 border-t border-border p-4">
         <input
+          ref={inputRef}
+          autoFocus
           className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
           placeholder="Pedile lo que quieras..."
           value={input}
@@ -144,7 +171,6 @@ export function ConciergeChat({
               handleSend();
             }
           }}
-          disabled={pending}
         />
         <Button onClick={handleSend} disabled={pending || !input.trim()} className="avenor-gradient text-white hover:opacity-90">
           Enviar
