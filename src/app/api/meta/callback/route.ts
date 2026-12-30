@@ -35,7 +35,8 @@ export async function GET(request: NextRequest) {
 
   if (state.startsWith("ig_")) {
     try {
-      const connectedCount = await connectViaInstagramUnifiedLogin(code, brand.id);
+      const igRedirectUri = new URL("/api/meta/callback", request.url).toString();
+      const connectedCount = await connectViaInstagramUnifiedLogin(code, igRedirectUri, brand.id);
       settingsUrl.searchParams.set("meta_connected", String(connectedCount));
     } catch (err) {
       settingsUrl.searchParams.set("meta_error", err instanceof Error ? err.message : String(err));
@@ -103,10 +104,10 @@ export async function GET(request: NextRequest) {
  * de esta configuración tiene caducidad "Nunca") y las cuentas se listan directo,
  * sin Páginas de por medio. Fuente: developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/authentication
  */
-async function connectViaInstagramUnifiedLogin(code: string, brandId: string): Promise<number> {
+async function connectViaInstagramUnifiedLogin(code: string, redirectUri: string, brandId: string): Promise<number> {
   const tokenRes = await fetch(
     `https://graph.facebook.com/${GRAPH_API_VERSION}/oauth/access_token?` +
-      new URLSearchParams({ client_id: process.env.META_APP_ID!, client_secret: process.env.META_APP_SECRET!, code }),
+      new URLSearchParams({ client_id: process.env.META_APP_ID!, client_secret: process.env.META_APP_SECRET!, redirect_uri: redirectUri, code }),
   );
   const token = (await tokenRes.json()) as { access_token?: string; error?: { message: string } };
   if (!token.access_token) throw new Error(token.error?.message ?? "Meta no devolvió un token de acceso");
