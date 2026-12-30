@@ -22,7 +22,22 @@ export type ConciergeStoredMessage = {
   role: "user" | "assistant";
   content: string;
   toolExchanges?: ConciergeToolExchange[] | null;
+  /** Solo en mensajes de usuario — ver `annotateWithAttachment` más abajo. */
+  attachmentId?: string | null;
 };
+
+/**
+ * Bug real encontrado en uso (docs/PROGRESS.md 2026-12-30): la nota de "hay
+ * una foto adjunta" vivía solo en el turno exacto en que se subía — un
+ * pedido de generar el post en un turno POSTERIOR perdía la foto por
+ * completo, porque lo persistido era el texto limpio sin esa referencia.
+ * Ahora `attachment_id` se guarda estructurado (no en el texto visible al
+ * usuario) y esta función reconstruye la nota para el modelo en CUALQUIER
+ * turno, pasado o presente, de forma consistente.
+ */
+function annotateWithAttachment(text: string, attachmentId: string | null | undefined): string {
+  return attachmentId ? `${text}\n\n[Foto adjunta: attachmentId="${attachmentId}"]` : text;
+}
 
 export type ConciergeTurnResult =
   | { ok: true; assistantText: string; richResults: ConciergeRichResult[]; toolExchanges: ConciergeToolExchange[]; costUsd: number }
@@ -181,7 +196,7 @@ function toHistoryMessages(history: ConciergeStoredMessage[]): { role: "user" | 
         messages.push({ role: "user", content: exchange.userContent });
       }
     }
-    messages.push({ role: row.role, content: row.content });
+    messages.push({ role: row.role, content: row.role === "user" ? annotateWithAttachment(row.content, row.attachmentId) : row.content });
   }
   return messages;
 }
@@ -200,12 +215,14 @@ export async function runConciergeTurn(
   brand: ConciergeBrand,
   history: ConciergeStoredMessage[],
   userText: string | null,
+  attachmentId?: string | null,
   proactiveContext?: string,
 ): Promise<ConciergeTurnResult> {
   const learnedPreferences = await getLearnedPreferences(supabase, brand.id);
   const system = buildSystemPrompt(brand, proactiveContext ?? null, learnedPreferences);
   const messages = toHistoryMessages(history);
-  messages.push({ role: "user", content: userText ?? "(El usuario acaba de abrir el chat. Saludalo usando el contexto real de arriba — nunca con texto genérico, siempre con lo que efectivamente está pasando en su cuenta.)" });
+  const currentTurnText = userText ?? "(El usuario acaba de abrir el chat. Saludalo usando el contexto real de arriba — nunca con texto genérico, siempre con lo que efectivamente está pasando en su cuenta.)";
+  messages.push({ role: "user", content: userText !== null ? annotateWithAttachment(currentTurnText, attachmentId) : currentTurnText });
 
   // Fire-and-forget: aprender de lo que el humano realmente dice, nunca del
   // booleano aprobado/rechazado solo (docs/PROGRESS.md, pedido explícito del

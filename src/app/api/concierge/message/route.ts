@@ -70,19 +70,19 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ ok: false, error: "Mensaje inválido" }, { status: 400 });
   const userText = parsed.data.text;
 
-  // Nota corta para que el modelo sepa que hay una foto real adjunta y pueda
-  // pasarla a generate_post si corresponde — sin un mecanismo de estado
-  // nuevo, la referencia viaja en el propio turno (ver concierge.ts). Nunca
-  // se persiste ni se muestra al usuario, solo se la ve el modelo.
-  let userTextForModel = userText;
-  if (parsed.data.attachmentId && userText !== null) {
+  // Se valida que el adjunto exista y pertenezca a esta marca ANTES de
+  // guardarlo — se persiste estructurado (attachment_id), nunca mezclado en
+  // el texto visible, para que la referencia sobreviva a turnos futuros
+  // (bug real encontrado en uso, ver concierge.ts "annotateWithAttachment").
+  let validAttachmentId: string | null = null;
+  if (parsed.data.attachmentId) {
     const { data: attachment } = await supabase.from("chat_attachments").select("id").eq("id", parsed.data.attachmentId).eq("brand_id", brand.id).maybeSingle();
-    if (attachment) userTextForModel = `${userText}\n\n[Foto adjunta: attachmentId="${attachment.id}"]`;
+    validAttachmentId = attachment?.id ?? null;
   }
 
   const { data: historyRows } = await supabase
     .from("concierge_messages")
-    .select("role, content, tool_blocks, created_at")
+    .select("role, content, tool_blocks, attachment_id, created_at")
     .eq("brand_id", brand.id)
     .order("created_at", { ascending: true })
     .limit(40);
@@ -91,17 +91,18 @@ export async function POST(request: Request) {
     role: row.role as "user" | "assistant",
     content: row.content,
     toolExchanges: row.tool_blocks as ConciergeToolExchange[] | null,
+    attachmentId: row.attachment_id as string | null,
   }));
 
   const lastRow = historyRows?.[historyRows.length - 1];
   const isStale = !lastRow || Date.now() - new Date(lastRow.created_at).getTime() > PROACTIVE_STALE_MS;
   const proactiveContext = userText === null && isStale ? await buildProactiveContext(supabase, brand) : undefined;
 
-  const result = await runConciergeTurn(supabase, brand, history, userTextForModel, proactiveContext);
+  const result = await runConciergeTurn(supabase, brand, history, userText, validAttachmentId, proactiveContext);
   if (!result.ok) return NextResponse.json(result);
 
   if (userText !== null) {
-    await supabase.from("concierge_messages").insert({ brand_id: brand.id, role: "user", content: userText, created_by: user.id });
+    await supabase.from("concierge_messages").insert({ brand_id: brand.id, role: "user", content: userText, attachment_id: validAttachmentId, created_by: user.id });
   }
 
   const resolvedRichResults = (
