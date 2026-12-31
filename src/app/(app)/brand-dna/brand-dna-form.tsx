@@ -303,7 +303,7 @@ export function BrandDnaForm({
         </Button>
         {status === "error" ? <p className="text-xs text-destructive">{errorMsg}</p> : null}
         {!parsed.success && status !== "error" ? (
-          <p className="text-xs text-muted-foreground">Falta el nombre</p>
+          <p className="text-xs text-muted-foreground">{parsed.error.issues[0]?.message ?? "Revisá los campos del formulario"}</p>
         ) : null}
       </div>
     </div>

@@ -37,4 +37,10 @@ describe("brandDnaSchema", () => {
     const result = brandDnaSchema.safeParse({ name: "Capisto", industry: "" });
     expect(result.success).toBe(false);
   });
+
+  it("acepta un sitio web sin protocolo (bug real encontrado en uso 2026-12-30) agregando https:// solo", () => {
+    const result = brandDnaSchema.safeParse({ name: "Capisto", website: "capistobienesraices.com.ar" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.website).toBe("https://capistobienesraices.com.ar");
+  });
 });

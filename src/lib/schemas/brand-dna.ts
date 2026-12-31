@@ -36,8 +36,19 @@ export const autonomyRulesSchema = z.object({
 export type AutonomyRules = z.infer<typeof autonomyRulesSchema>;
 
 export const brandDnaSchema = z.object({
-  name: z.string().min(1),
-  website: z.string().url().nullable().default(null),
+  name: z.string().min(1, "Falta el nombre de la empresa"),
+  // Bug real encontrado en uso (2026-12-30): el usuario escribió el dominio
+  // sin protocolo ("capistobienesraices.com.ar") y el formulario entero
+  // quedaba invalidado sin ningún aviso útil (el mensaje de error estaba
+  // hardcodeado a "Falta el nombre" sin importar cuál campo fallaba en
+  // realidad). Se le agrega "https://" sola si falta, en vez de exigirle al
+  // usuario que lo tipee él.
+  website: z.preprocess((val) => {
+    if (typeof val !== "string") return val;
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  }, z.string().url("El sitio web no es una URL válida (ej: tusitio.com)").nullable().default(null)),
   // Texto libre, no un enum cerrado (decisión 2026-12-24: SaaS genérico por
   // rubro, no atado a "Industry Packs" previos) — ningún agente real tiene
   // lógica específica de inmobiliaria hardcodeada, así que no hace falta
