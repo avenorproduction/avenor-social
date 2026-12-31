@@ -5,13 +5,23 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { updateBrandItemStatus } from "./actions";
+import { OPERATION_LABELS } from "./constants";
 import { MediaGallery } from "./media-gallery";
 
 type BrandItem = {
   id: string;
   item_type: "product" | "property";
   title: string;
-  attributes: { description?: string; price?: string; location?: string };
+  attributes: {
+    description?: string;
+    price?: string;
+    location?: string;
+    operationType?: "venta" | "alquiler" | "alquiler_temporario" | "reservado" | "bajo_precio";
+    surface?: string;
+    rooms?: string;
+    bathrooms?: string;
+    differentiator?: string;
+  };
   status: "active" | "sold" | "unavailable";
   media: { id: string; kind: string; storageKey: string; label: string | null; url: string | null }[];
 };
@@ -44,9 +54,14 @@ export function CatalogList({ items }: { items: BrandItem[] }) {
               <Badge variant={STATUS_VARIANT[item.status]}>{item.status}</Badge>
             </div>
             {item.attributes.description ? <p className="text-sm text-muted-foreground">{item.attributes.description}</p> : null}
-            <div className="flex gap-3 text-xs text-muted-foreground">
+            <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+              {item.attributes.operationType ? <span>{OPERATION_LABELS[item.attributes.operationType]}</span> : null}
               {item.attributes.price ? <span>Precio: {item.attributes.price}</span> : null}
               {item.attributes.location ? <span>Ubicación: {item.attributes.location}</span> : null}
+              {item.attributes.surface ? <span>{item.attributes.surface}</span> : null}
+              {item.attributes.rooms ? <span>{item.attributes.rooms}</span> : null}
+              {item.attributes.bathrooms ? <span>{item.attributes.bathrooms}</span> : null}
+              {item.attributes.differentiator ? <span>{item.attributes.differentiator}</span> : null}
             </div>
             <MediaGallery brandItemId={item.id} media={item.media} />
             {item.status === "active" ? (

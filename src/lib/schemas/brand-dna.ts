@@ -55,6 +55,11 @@ export const brandDnaSchema = z.object({
   // restringir los valores válidos acá.
   industry: z.string().min(1).default("real_estate"),
   location: z.string().nullable().default(null),
+  // Pie del flyer (docs/PROGRESS.md 2026-12-30 "banco de estilos") — ambos
+  // opcionales a propósito: si la marca no los carga, esa línea no aparece
+  // en el diseño, nunca se inventa un WhatsApp o una matrícula que no es real.
+  contactChannel: z.string().nullable().default(null), // ej. "WhatsApp +54 9 11 1234-5678" o "@inmobiliaria"
+  brokerLicense: z.string().nullable().default(null), // ej. "CUCICBA 1234" / "CMCPSI 5678"
   productsAndServices: z.string().nullable().default(null),
   targetAudience: z.string().nullable().default(null),
   competitors: z.array(z.string()).default([]),

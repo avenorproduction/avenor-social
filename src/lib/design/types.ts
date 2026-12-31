@@ -17,8 +17,14 @@ export const gradientStopSchema = z.object({
   offset: z.number().min(0).max(1),
 });
 
+// 5 familias reales bundleadas (src/lib/design/fonts.ts) — banco de estilos,
+// docs/PROGRESS.md 2026-12-30. Cada estilo nuevo usa una de estas, nunca
+// "Inter" a secas para todo como antes.
+export const FONT_FAMILIES = ["Inter", "Playfair Display", "Plus Jakarta Sans", "Space Grotesk", "Syne"] as const;
+export type FontFamily = (typeof FONT_FAMILIES)[number];
+
 export const typographyTokenSchema = z.object({
-  fontFamily: z.enum(["Inter"]), // única fuente soportada por el renderer hoy — docs/DESIGN_ENGINE.md § 1 "usesDefaultTypography"
+  fontFamily: z.enum(FONT_FAMILIES),
   fontSize: z.number().positive(),
   fontWeight: z.union([z.literal(400), z.literal(700)]),
   color: z.string(),

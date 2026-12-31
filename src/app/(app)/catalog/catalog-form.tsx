@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { createBrandItem } from "./actions";
+import { OPERATION_TYPES, OPERATION_LABELS, type OperationType } from "./constants";
 
 export function CatalogForm() {
   const [itemType, setItemType] = useState<"product" | "property">("property");
@@ -11,6 +12,11 @@ export function CatalogForm() {
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [location, setLocation] = useState("");
+  const [operationType, setOperationType] = useState<OperationType | "">("");
+  const [surface, setSurface] = useState("");
+  const [rooms, setRooms] = useState("");
+  const [bathrooms, setBathrooms] = useState("");
+  const [differentiator, setDifferentiator] = useState("");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -24,6 +30,11 @@ export function CatalogForm() {
           description: description || undefined,
           price: price || undefined,
           location: location || undefined,
+          operationType: operationType || undefined,
+          surface: surface || undefined,
+          rooms: rooms || undefined,
+          bathrooms: bathrooms || undefined,
+          differentiator: differentiator || undefined,
         },
       });
       if (res.ok) {
@@ -31,6 +42,11 @@ export function CatalogForm() {
         setDescription("");
         setPrice("");
         setLocation("");
+        setOperationType("");
+        setSurface("");
+        setRooms("");
+        setBathrooms("");
+        setDifferentiator("");
       } else {
         setError(res.error);
       }
@@ -67,7 +83,7 @@ export function CatalogForm() {
         <div className="grid grid-cols-2 gap-3">
           <input
             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-            placeholder="Precio (opcional)"
+            placeholder="Precio (opcional, ej: USD 145.000)"
             value={price}
             onChange={(e) => setPrice(e.target.value)}
           />
@@ -78,6 +94,48 @@ export function CatalogForm() {
             onChange={(e) => setLocation(e.target.value)}
           />
         </div>
+        {itemType === "property" ? (
+          <>
+            <select
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              value={operationType}
+              onChange={(e) => setOperationType(e.target.value as OperationType | "")}
+            >
+              <option value="">Tipo de operación (opcional)</option>
+              {OPERATION_TYPES.map((op) => (
+                <option key={op} value={op}>
+                  {OPERATION_LABELS[op]}
+                </option>
+              ))}
+            </select>
+            <div className="grid grid-cols-3 gap-3">
+              <input
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                placeholder="Superficie (85 m²)"
+                value={surface}
+                onChange={(e) => setSurface(e.target.value)}
+              />
+              <input
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                placeholder="Ambientes (2 Dorm.)"
+                value={rooms}
+                onChange={(e) => setRooms(e.target.value)}
+              />
+              <input
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                placeholder="Baños (2 Baños)"
+                value={bathrooms}
+                onChange={(e) => setBathrooms(e.target.value)}
+              />
+            </div>
+            <input
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              placeholder="Diferencial clave (Cochera, Balcón terraza, Apto crédito...)"
+              value={differentiator}
+              onChange={(e) => setDifferentiator(e.target.value)}
+            />
+          </>
+        ) : null}
         <Button onClick={handleCreate} disabled={pending || !title.trim()} className="avenor-gradient text-white hover:opacity-90">
           {pending ? "Guardando..." : "Agregar al catálogo"}
         </Button>

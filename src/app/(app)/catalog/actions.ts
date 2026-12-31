@@ -3,11 +3,21 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentBrand } from "@/lib/brand";
+import type { OperationType } from "./constants";
 
 export type BrandItemAttributes = {
   description?: string;
   price?: string;
   location?: string;
+  // Campos reales para la grilla de datos duros del flyer (docs/PROGRESS.md
+  // 2026-12-30 "banco de estilos") — todos opcionales a propósito: si la
+  // marca no los carga, esa parte del flyer simplemente no se dibuja, nunca
+  // se inventa (docs/PRODUCT_SPEC.md "nunca inventar información faltante").
+  operationType?: OperationType;
+  surface?: string; // ej. "85 m²" — label libre, no se fuerza a separar unidad/número
+  rooms?: string; // ej. "2 Dorm."
+  bathrooms?: string; // ej. "2 Baños"
+  differentiator?: string; // ej. "Cochera", "Balcón terraza", "Apto crédito"
 };
 
 export async function listBrandItems() {

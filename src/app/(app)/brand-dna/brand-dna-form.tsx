@@ -160,6 +160,22 @@ export function BrandDnaForm({
               placeholder="Profesional y cercano, sin tecnicismos"
             />
           </Field>
+          <Field label="Contacto para el flyer (opcional)">
+            <input
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              value={form.contactChannel ?? ""}
+              onChange={(e) => setForm((f) => ({ ...f, contactChannel: e.target.value || null }))}
+              placeholder="WhatsApp +54 9 11 1234-5678 o @tuinmobiliaria"
+            />
+          </Field>
+          <Field label="Matrícula del corredor (opcional)">
+            <input
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              value={form.brokerLicense ?? ""}
+              onChange={(e) => setForm((f) => ({ ...f, brokerLicense: e.target.value || null }))}
+              placeholder="CUCICBA 1234 / CMCPSI 5678"
+            />
+          </Field>
         </CardContent>
       </Card>
 
