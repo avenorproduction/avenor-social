@@ -6,7 +6,11 @@ import type { AvenorDesignDocument } from "../types";
 // (el CTA real del copy, nunca un texto genérico inventado por el template).
 const AVENOR_DEFAULT_GRADIENT: [string, string] = ["#ec4899", "#7c3aed"];
 const HEADLINE_MAX_CHARS = 90;
-const CTA_MAX_CHARS = 40;
+// 60, no 40: a fontSize 22 (el piso de fitCtaFontSize) entran ~60 caracteres
+// mayúsculos reales en el ancho de la barra sin desbordar (824px / (22*0.62))
+// — subir el límite y dejar que el tamaño de fuente achique en vez de cortar
+// la frase a la mitad es lo que de verdad evita truncar texto con sentido.
+const CTA_MAX_CHARS = 60;
 
 /**
  * Bug real encontrado en uso (2026-12-30): un CTA real de 42 caracteres a
@@ -44,8 +48,16 @@ export function buildCtaBannerDocument(input: {
     truncated = true;
   }
 
-  const cta = (input.cta.trim().slice(0, CTA_MAX_CHARS) || "Más información").toUpperCase();
-  if (input.cta.trim().length > CTA_MAX_CHARS) truncated = true;
+  let ctaRaw = input.cta.trim() || "Más información";
+  if (ctaRaw.length > CTA_MAX_CHARS) {
+    // Mismo criterio que el headline — corta en el último espacio, nunca a
+    // mitad de palabra, y avisa con "…" en vez de dejar la frase trunca sin más.
+    const cut = ctaRaw.slice(0, CTA_MAX_CHARS);
+    const lastSpace = cut.lastIndexOf(" ");
+    ctaRaw = `${cut.slice(0, lastSpace > 0 ? lastSpace : CTA_MAX_CHARS)}…`;
+    truncated = true;
+  }
+  const cta = ctaRaw.toUpperCase();
 
   if (input.backgroundPhoto) {
     // Composición "info card" — banda sólida del color de marca abajo (el
