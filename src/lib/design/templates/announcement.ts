@@ -37,19 +37,57 @@ export function buildAnnouncementDocument(input: {
   }
 
   const highlight = input.highlight?.trim().slice(0, HIGHLIGHT_MAX_CHARS) || null;
-  // Con foto de fondo no hay un color de fondo conocido para medir contraste
-  // (docs/DESIGN_ENGINE.md § 2) — se fuerza blanco y un velo oscuro detrás del
-  // texto garantiza la lectura, en vez de samplear píxeles reales de la foto.
-  const textColor = input.backgroundPhoto ? "#ffffff" : pickReadableTextColor([colorA, colorB]);
-
-  const layers: AvenorDesignDocument["layers"] = [];
 
   if (input.backgroundPhoto) {
-    // Velo parejo (no gradiente direccional) — la posición del headline varía
-    // entre familias de layout, un velo uniforme garantiza lectura sin tener
-    // que samplear ni afinar por posición (docs/DESIGN_ENGINE.md § 2).
-    layers.push({ kind: "shape", shape: "rect", position: { x: 0, y: 0, w: 1080, h: 1080 }, fill: "rgba(0,0,0,0.45)" });
+    // Misma composición "info card" que cta-banner.ts en modo foto: banda
+    // sólida del color de marca abajo (el dispositivo visual que ancla el
+    // diseño, en vez de texto flotando sobre un velo) — la foto queda
+    // visible arriba sin oscurecer, y con un color sólido conocido sí se
+    // puede calcular contraste real (docs/PROGRESS.md 2026-12-30).
+    const BAND_HEIGHT = 320;
+    const bandY = 1080 - BAND_HEIGHT;
+    const bandTextColor = pickReadableTextColor([colorA]);
+    const layers: AvenorDesignDocument["layers"] = [{ kind: "shape", shape: "rect", position: { x: 0, y: bandY, w: 1080, h: BAND_HEIGHT }, fill: colorA }];
+
+    if (highlight) {
+      layers.push({
+        kind: "shape",
+        shape: "rect",
+        position: { x: 72, y: bandY + 32, w: highlight.length * 20 + 64, h: 64 },
+        fill: bandTextColor === "#ffffff" ? "rgba(255,255,255,0.18)" : "rgba(10,10,11,0.12)",
+        borderRadius: 32,
+      });
+      layers.push({
+        kind: "text",
+        content: highlight.toUpperCase(),
+        typography: { fontFamily: "Inter", fontSize: 26, fontWeight: 700, color: bandTextColor, lineHeight: 1.1 },
+        position: { x: 72, y: bandY + 32, w: highlight.length * 20 + 64, h: 64 },
+        align: "center",
+      });
+    }
+
+    layers.push({
+      kind: "text",
+      content: headline,
+      typography: { fontFamily: "Inter", fontSize: 44, fontWeight: 700, color: bandTextColor, lineHeight: 1.2 },
+      position: { x: 72, y: bandY + (highlight ? 116 : 48), w: 936, h: BAND_HEIGHT - (highlight ? 140 : 72) },
+      align: "left",
+      maxLines: 4,
+    });
+
+    return {
+      id: input.id,
+      version: 1,
+      format: "1080x1080",
+      background: { kind: "image", src: input.backgroundPhoto.dataUri },
+      layers,
+      safeZones: [],
+      meta: { usesDefaultPalette, truncated },
+    };
   }
+
+  const textColor = pickReadableTextColor([colorA, colorB]);
+  const layers: AvenorDesignDocument["layers"] = [];
 
   if (highlight) {
     layers.push({
@@ -81,9 +119,7 @@ export function buildAnnouncementDocument(input: {
     id: input.id,
     version: 1,
     format: "1080x1080",
-    background: input.backgroundPhoto
-      ? { kind: "image", src: input.backgroundPhoto.dataUri }
-      : { kind: "gradient", angleDeg: 135, stops: [{ color: colorA, offset: 0 }, { color: colorB, offset: 1 }] },
+    background: { kind: "gradient", angleDeg: 135, stops: [{ color: colorA, offset: 0 }, { color: colorB, offset: 1 }] },
     layers,
     safeZones: [],
     meta: { usesDefaultPalette, truncated },

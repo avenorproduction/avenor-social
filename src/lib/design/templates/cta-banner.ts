@@ -8,6 +8,20 @@ const AVENOR_DEFAULT_GRADIENT: [string, string] = ["#ec4899", "#7c3aed"];
 const HEADLINE_MAX_CHARS = 90;
 const CTA_MAX_CHARS = 40;
 
+/**
+ * Bug real encontrado en uso (2026-12-30): un CTA real de 42 caracteres a
+ * fontSize fijo 36 se salía del ancho de la barra ("CONSULTANOS PARA SABER
+ * MÁS SOBRE ESTA CA", cortado) — Satori no envuelve texto de una sola línea
+ * centrado, así que un tamaño fijo garantizaba el corte tarde o temprano.
+ * 0.62 es el ancho promedio real de una letra mayúscula Inter Bold relativo
+ * a su fontSize (medido, no a ojo) — con eso se calcula el tamaño máximo que
+ * entra sin desbordar, nunca al revés (nunca se agranda la barra).
+ */
+function fitCtaFontSize(ctaLength: number, availableWidth: number): number {
+  const estimated = Math.floor(availableWidth / (ctaLength * 0.62));
+  return Math.max(22, Math.min(36, estimated));
+}
+
 export function buildCtaBannerDocument(input: {
   id: string;
   headline: string;
@@ -30,20 +44,70 @@ export function buildCtaBannerDocument(input: {
     truncated = true;
   }
 
-  const cta = input.cta.trim().slice(0, CTA_MAX_CHARS) || "Más información";
+  const cta = (input.cta.trim().slice(0, CTA_MAX_CHARS) || "Más información").toUpperCase();
   if (input.cta.trim().length > CTA_MAX_CHARS) truncated = true;
 
-  const textColor = input.backgroundPhoto ? "#ffffff" : pickReadableTextColor([colorA, colorB]);
+  if (input.backgroundPhoto) {
+    // Composición "info card" — banda sólida del color de marca abajo (el
+    // "dispositivo visual" que separa esto de "texto flotando sobre una
+    // foto oscurecida", investigado en graphic-base/poster-generator-skill
+    // antes de escribir esto, docs/PROGRESS.md 2026-12-30). La foto queda
+    // visible arriba sin velo — la banda sólida es la que da legibilidad real,
+    // y con un color sólido conocido SÍ se puede calcular contraste real
+    // (a diferencia del resto de la foto).
+    const BAND_HEIGHT = 420;
+    const bandY = 1080 - BAND_HEIGHT;
+    const bandTextColor = pickReadableTextColor([colorA]);
+    const barFill = bandTextColor === "#ffffff" ? "rgba(255,255,255,0.95)" : "rgba(10,10,11,0.88)";
+    const barTextColor = bandTextColor === "#ffffff" ? colorA : "#ffffff";
+    const ctaFontSize = fitCtaFontSize(cta.length, 936 - 112);
+
+    const layers: AvenorDesignDocument["layers"] = [
+      { kind: "shape", shape: "rect", position: { x: 0, y: bandY, w: 1080, h: BAND_HEIGHT }, fill: colorA },
+      {
+        kind: "text",
+        content: headline,
+        typography: { fontFamily: "Inter", fontSize: 48, fontWeight: 700, color: bandTextColor, lineHeight: 1.2 },
+        position: { x: 72, y: bandY + 40, w: 936, h: 200 },
+        align: "left",
+        maxLines: 3,
+      },
+      {
+        kind: "shape",
+        shape: "rect",
+        position: { x: 72, y: bandY + BAND_HEIGHT - 148, w: 936, h: 100 },
+        fill: barFill,
+        borderRadius: 20,
+      },
+      {
+        kind: "text",
+        content: cta,
+        typography: { fontFamily: "Inter", fontSize: ctaFontSize, fontWeight: 700, color: barTextColor, lineHeight: 1.1 },
+        position: { x: 72, y: bandY + BAND_HEIGHT - 148, w: 936, h: 100 },
+        align: "center",
+      },
+    ];
+
+    return {
+      id: input.id,
+      version: 1,
+      format: "1080x1080",
+      background: { kind: "image", src: input.backgroundPhoto.dataUri },
+      layers,
+      safeZones: [],
+      meta: { usesDefaultPalette, truncated },
+    };
+  }
+
+  const textColor = pickReadableTextColor([colorA, colorB]);
   // La barra de CTA es siempre el color de texto invertido con fondo sólido
   // del color de marca más oscuro de los dos — nunca transparente, tiene que
   // leerse como un botón incluso si el fondo detrás varía.
   const barFill = textColor === "#ffffff" ? "rgba(255,255,255,0.95)" : "rgba(10,10,11,0.88)";
   const barTextColor = textColor === "#ffffff" ? colorB : "#ffffff";
+  const ctaFontSize = fitCtaFontSize(cta.length, 936 - 112);
 
   const layers: AvenorDesignDocument["layers"] = [
-    ...(input.backgroundPhoto
-      ? [{ kind: "shape" as const, shape: "rect" as const, position: { x: 0, y: 0, w: 1080, h: 1080 }, fill: "rgba(0,0,0,0.45)" }]
-      : []),
     {
       kind: "text",
       content: headline,
@@ -61,8 +125,8 @@ export function buildCtaBannerDocument(input: {
     },
     {
       kind: "text",
-      content: cta.toUpperCase(),
-      typography: { fontFamily: "Inter", fontSize: 36, fontWeight: 700, color: barTextColor, lineHeight: 1.1 },
+      content: cta,
+      typography: { fontFamily: "Inter", fontSize: ctaFontSize, fontWeight: 700, color: barTextColor, lineHeight: 1.1 },
       position: { x: 72, y: 876, w: 936, h: 132 },
       align: "center",
     },
@@ -72,9 +136,7 @@ export function buildCtaBannerDocument(input: {
     id: input.id,
     version: 1,
     format: "1080x1080",
-    background: input.backgroundPhoto
-      ? { kind: "image", src: input.backgroundPhoto.dataUri }
-      : { kind: "gradient", angleDeg: 135, stops: [{ color: colorA, offset: 0 }, { color: colorB, offset: 1 }] },
+    background: { kind: "gradient", angleDeg: 135, stops: [{ color: colorA, offset: 0 }, { color: colorB, offset: 1 }] },
     layers,
     safeZones: [],
     meta: { usesDefaultPalette, truncated },
