@@ -49,6 +49,45 @@ export async function saveBrandDna(input: unknown) {
 }
 
 /**
+ * Logo real de la marca — `brand_assets` (kind: 'logo') y
+ * `brand_profiles.data.visual.logoAssetId` existían en el schema desde el
+ * día 0 sin ninguna UI que los usara (docs/PROGRESS.md 2026-12-30). Mismo
+ * patrón ya probado de `uploadBrandItemMedia` (catalog/actions.ts): Server
+ * Action recibe FormData, sube a Storage, inserta una fila — acá sin
+ * concepto de brand_item_id, y actualizando el perfil para que apunte al
+ * nuevo asset.
+ */
+export async function uploadBrandLogo(formData: FormData) {
+  const brand = await getCurrentBrand();
+  if (!brand) return { ok: false as const, error: "No se encontró una marca para este usuario" };
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false as const, error: "No se recibió ningún archivo" };
+  if (!file.type.startsWith("image/")) return { ok: false as const, error: "Solo se aceptan imágenes" };
+
+  const supabase = await createClient();
+  const ext = file.name.split(".").pop() || "png";
+  const storageKey = `${brand.id}/logo/${crypto.randomUUID()}.${ext}`;
+  const { error: uploadError } = await supabase.storage.from("brand-media").upload(storageKey, file, { contentType: file.type });
+  if (uploadError) return { ok: false as const, error: uploadError.message };
+
+  const { data: asset, error: insertError } = await supabase.from("brand_assets").insert({ brand_id: brand.id, kind: "logo", storage_key: storageKey }).select("id").single();
+  if (insertError || !asset) return { ok: false as const, error: insertError?.message ?? "No se pudo registrar el logo" };
+
+  const { data: profile } = await supabase.from("brand_profiles").select("data").eq("brand_id", brand.id).maybeSingle();
+  const currentData = (profile?.data as Record<string, unknown>) ?? {};
+  const currentVisual = (currentData.visual as Record<string, unknown>) ?? {};
+  const newData = { ...currentData, visual: { ...currentVisual, logoAssetId: asset.id } };
+  const { error: updateError } = await supabase
+    .from("brand_profiles")
+    .upsert({ brand_id: brand.id, data: newData, updated_at: new Date().toISOString() }, { onConflict: "brand_id" });
+  if (updateError) return { ok: false as const, error: updateError.message };
+
+  revalidatePath("/brand-dna");
+  return { ok: true as const };
+}
+
+/**
  * Nivel de autonomía (docs/AI_AGENTS.md § niveles) — vive en `brands`, no en
  * `brand_profiles.data`, porque es configuración operativa de la marca, no
  * parte de su identidad/BrandDNA.

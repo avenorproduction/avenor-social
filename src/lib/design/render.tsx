@@ -42,8 +42,16 @@ function layerToElement(layer: Layer) {
           backgroundColor: layer.fill,
           borderRadius: layer.shape === "ellipse" ? 9999 : (layer.borderRadius ?? 0),
           border: layer.stroke ? `2px solid ${layer.stroke}` : undefined,
+          boxShadow: layer.shadow ? `${layer.shadow.offsetX}px ${layer.shadow.offsetY}px ${layer.shadow.blur}px ${layer.shadow.color}` : undefined,
         }}
       />
+    );
+  }
+
+  if (layer.kind === "image") {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- Satori no es un DOM real, no corresponde next/image acá.
+      <img src={layer.src} alt="" width={layer.position.w} height={layer.position.h} style={{ ...base, objectFit: "contain", borderRadius: layer.borderRadius ?? 0 }} />
     );
   }
 

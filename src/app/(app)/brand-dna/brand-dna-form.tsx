@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { brandDnaSchema, type BrandDNA } from "@/lib/schemas/brand-dna";
-import { saveBrandDna, updateAutonomyLevel } from "./actions";
+import { saveBrandDna, updateAutonomyLevel, uploadBrandLogo } from "./actions";
 
 const CONTENT_KINDS = ["post", "story", "carousel", "reel"] as const;
 const INDUSTRY_SUGGESTIONS = [
@@ -18,11 +18,13 @@ export function BrandDnaForm({
   initial,
   brandName,
   autonomyLevel: initialAutonomyLevel,
+  logoUrl: initialLogoUrl,
 }: {
   initial: Partial<BrandDNA>;
   brandName: string;
   brandId: string;
   autonomyLevel: number;
+  logoUrl: string | null;
 }) {
   const [form, setForm] = useState<Partial<BrandDNA>>({ name: brandName, industry: "real_estate", ...initial });
   const [status, setStatus] = useState<"idle" | "saved" | "error">("idle");
@@ -31,6 +33,28 @@ export function BrandDnaForm({
   const [autonomyLevel, setAutonomyLevel] = useState(initialAutonomyLevel);
   const [autonomyStatus, setAutonomyStatus] = useState<"idle" | "saved" | "error">("idle");
   const [autonomyPending, startAutonomyTransition] = useTransition();
+  const [logoUrl, setLogoUrl] = useState(initialLogoUrl);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const [logoPending, startLogoTransition] = useTransition();
+  const logoInputRef = useRef<HTMLInputElement>(null);
+
+  function handleLogoFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setLogoError(null);
+    const previewUrl = URL.createObjectURL(file); // preview optimista mientras sube — igual que el chat
+    setLogoUrl(previewUrl);
+    const formData = new FormData();
+    formData.append("file", file);
+    startLogoTransition(async () => {
+      const res = await uploadBrandLogo(formData);
+      if (!res.ok) {
+        setLogoError(res.error);
+        setLogoUrl(initialLogoUrl);
+      }
+      if (logoInputRef.current) logoInputRef.current.value = "";
+    });
+  }
 
   const rules = form.autonomyRules ?? { monthlyBudgetUsd: null, allowedContentKinds: null, autoScheduleHours: null, maxScheduledPostsPerWeek: null };
   function setRules(next: Partial<typeof rules>) {
@@ -136,6 +160,28 @@ export function BrandDnaForm({
               placeholder="Profesional y cercano, sin tecnicismos"
             />
           </Field>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Identidad visual</CardTitle>
+          <CardDescription>Tu logo real aparece en los posts que se generan con una foto adjunta — nunca se inventa uno genérico.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex items-center gap-4">
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- preview/URL firmada de Storage, no un asset estático de Next.
+            <img src={logoUrl} alt="" className={`size-16 rounded-lg border border-border object-contain p-1 ${logoPending ? "opacity-50" : ""}`} />
+          ) : (
+            <div className="flex size-16 items-center justify-center rounded-lg border border-dashed border-border text-xs text-muted-foreground">Sin logo</div>
+          )}
+          <label className="inline-block">
+            <input ref={logoInputRef} type="file" accept="image/*" className="hidden" onChange={handleLogoFileChange} disabled={logoPending} />
+            <Button size="sm" variant="outline" disabled={logoPending} type="button" onClick={() => logoInputRef.current?.click()}>
+              {logoPending ? "Subiendo..." : logoUrl ? "Cambiar logo" : "Subir logo"}
+            </Button>
+          </label>
+          {logoError ? <p className="text-xs text-destructive">{logoError}</p> : null}
         </CardContent>
       </Card>
 

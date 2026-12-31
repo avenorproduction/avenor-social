@@ -35,6 +35,13 @@ const textLayerSchema = z.object({
   maxLines: z.number().int().positive().optional(),
 });
 
+const shadowSchema = z.object({
+  color: z.string(),
+  blur: z.number().nonnegative(),
+  offsetX: z.number().default(0),
+  offsetY: z.number().default(0),
+});
+
 const shapeLayerSchema = z.object({
   kind: z.literal("shape"),
   shape: z.enum(["rect", "ellipse"]),
@@ -42,6 +49,10 @@ const shapeLayerSchema = z.object({
   fill: z.string().optional(),
   stroke: z.string().optional(),
   borderRadius: z.number().nonnegative().optional(),
+  // Satori soporta boxShadow nativo (confirmado en la librería instalada,
+  // 0.67.1) — para que badges/botones se lean como UI real flotando, no
+  // rectángulos planos (docs/PROGRESS.md 2026-12-30).
+  shadow: shadowSchema.optional(),
 });
 
 const gradientOverlayLayerSchema = z.object({
@@ -51,7 +62,14 @@ const gradientOverlayLayerSchema = z.object({
   angleDeg: z.number().default(135),
 });
 
-export const layerSchema = z.discriminatedUnion("kind", [textLayerSchema, shapeLayerSchema, gradientOverlayLayerSchema]);
+const imageLayerSchema = z.object({
+  kind: z.literal("image"),
+  position: rectSchema,
+  src: z.string(), // data URI, mismo motivo que el fondo tipo "image"
+  borderRadius: z.number().nonnegative().optional(),
+});
+
+export const layerSchema = z.discriminatedUnion("kind", [textLayerSchema, shapeLayerSchema, gradientOverlayLayerSchema, imageLayerSchema]);
 export type Layer = z.infer<typeof layerSchema>;
 
 const gradientBackgroundSchema = z.object({

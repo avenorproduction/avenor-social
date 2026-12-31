@@ -231,6 +231,20 @@ export async function runContentPipeline(supabase: AnySupabaseClient, brand: Con
       const { data: profile } = await supabase.from("brand_profiles").select("data").eq("brand_id", brand.id).maybeSingle();
       const visual = (profile?.data as { visual?: BrandVisual } | null)?.visual;
 
+      // Logo real, si la marca subió uno (brand-dna/actions.ts "uploadBrandLogo")
+      // — nunca inventado, si no hay logoAssetId simplemente no se dibuja esa capa.
+      let logo: { dataUri: string } | undefined;
+      if (visual?.logoAssetId) {
+        const { data: logoAsset } = await supabase.from("brand_assets").select("storage_key").eq("id", visual.logoAssetId).maybeSingle();
+        if (logoAsset) {
+          const { data: logoBlob } = await supabase.storage.from("brand-media").download(logoAsset.storage_key);
+          if (logoBlob) {
+            const contentType = logoBlob.type || "image/png";
+            logo = { dataUri: toDataUri(Buffer.from(await logoBlob.arrayBuffer()), contentType) };
+          }
+        }
+      }
+
       let backgroundPhoto: { dataUri: string } | undefined;
       if (originalPhotoBuffer) {
         let finalPhotoBuffer = originalPhotoBuffer;
@@ -272,6 +286,7 @@ export async function runContentPipeline(supabase: AnySupabaseClient, brand: Con
         primaryColor: visual?.primaryColor ?? null,
         secondaryColor: visual?.secondaryColor ?? null,
         backgroundPhoto,
+        logo,
       });
 
       try {

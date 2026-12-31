@@ -19,5 +19,15 @@ export default async function BrandDnaPage() {
     .eq("brand_id", brand.id)
     .maybeSingle();
 
-  return <BrandDnaForm initial={profile?.data ?? {}} brandName={brand.name} brandId={brand.id} autonomyLevel={brand.autonomy_level} />;
+  const logoAssetId = (profile?.data as { visual?: { logoAssetId?: string | null } } | null)?.visual?.logoAssetId;
+  let logoUrl: string | null = null;
+  if (logoAssetId) {
+    const { data: asset } = await supabase.from("brand_assets").select("storage_key").eq("id", logoAssetId).maybeSingle();
+    if (asset) {
+      const { data: signed } = await supabase.storage.from("brand-media").createSignedUrl(asset.storage_key, 60 * 60);
+      logoUrl = signed?.signedUrl ?? null;
+    }
+  }
+
+  return <BrandDnaForm initial={profile?.data ?? {}} brandName={brand.name} brandId={brand.id} autonomyLevel={brand.autonomy_level} logoUrl={logoUrl} />;
 }

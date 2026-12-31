@@ -1,4 +1,5 @@
 import { pickReadableTextColor } from "../contrast";
+import { buildLogoBadgeLayers } from "../logo-badge";
 import type { AvenorDesignDocument } from "../types";
 
 // Familia "cta-banner" — docs/DESIGN_ENGINE.md § 1. Título arriba + una
@@ -33,6 +34,7 @@ export function buildCtaBannerDocument(input: {
   primaryColor: string | null;
   secondaryColor: string | null;
   backgroundPhoto?: { dataUri: string };
+  logo?: { dataUri: string };
 }): AvenorDesignDocument {
   const usesDefaultPalette = !input.primaryColor || !input.secondaryColor;
   const [colorA, colorB] = usesDefaultPalette
@@ -90,6 +92,7 @@ export function buildCtaBannerDocument(input: {
         position: { x: 72, y: bandY + BAND_HEIGHT - 148, w: 936, h: 100 },
         fill: barFill,
         borderRadius: 20,
+        shadow: { color: "rgba(0,0,0,0.3)", blur: 16, offsetX: 0, offsetY: 6 },
       },
       {
         kind: "text",
@@ -98,6 +101,7 @@ export function buildCtaBannerDocument(input: {
         position: { x: 72, y: bandY + BAND_HEIGHT - 148, w: 936, h: 100 },
         align: "center",
       },
+      ...(input.logo ? buildLogoBadgeLayers(input.logo.dataUri) : []),
     ];
 
     return {
@@ -134,6 +138,7 @@ export function buildCtaBannerDocument(input: {
       position: { x: 72, y: 876, w: 936, h: 132 },
       fill: barFill,
       borderRadius: 24,
+      shadow: { color: "rgba(0,0,0,0.2)", blur: 16, offsetX: 0, offsetY: 6 },
     },
     {
       kind: "text",
@@ -142,6 +147,7 @@ export function buildCtaBannerDocument(input: {
       position: { x: 72, y: 876, w: 936, h: 132 },
       align: "center",
     },
+    ...(input.logo ? buildLogoBadgeLayers(input.logo.dataUri) : []),
   ];
 
   return {

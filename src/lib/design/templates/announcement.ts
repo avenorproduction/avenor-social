@@ -1,4 +1,5 @@
 import { pickReadableTextColor } from "../contrast";
+import { buildLogoBadgeLayers } from "../logo-badge";
 import type { AvenorDesignDocument } from "../types";
 
 // Familia "announcement" — docs/DESIGN_ENGINE.md § 1 "Familias de
@@ -17,6 +18,7 @@ export function buildAnnouncementDocument(input: {
   primaryColor: string | null;
   secondaryColor: string | null;
   backgroundPhoto?: { dataUri: string };
+  logo?: { dataUri: string };
 }): AvenorDesignDocument {
   const usesDefaultPalette = !input.primaryColor || !input.secondaryColor;
   const [colorA, colorB] = usesDefaultPalette
@@ -56,6 +58,7 @@ export function buildAnnouncementDocument(input: {
         position: { x: 72, y: bandY + 32, w: highlight.length * 20 + 64, h: 64 },
         fill: bandTextColor === "#ffffff" ? "rgba(255,255,255,0.18)" : "rgba(10,10,11,0.12)",
         borderRadius: 32,
+        shadow: { color: "rgba(0,0,0,0.2)", blur: 10, offsetX: 0, offsetY: 4 },
       });
       layers.push({
         kind: "text",
@@ -74,6 +77,8 @@ export function buildAnnouncementDocument(input: {
       align: "left",
       maxLines: 4,
     });
+
+    if (input.logo) layers.push(...buildLogoBadgeLayers(input.logo.dataUri));
 
     return {
       id: input.id,
@@ -96,6 +101,7 @@ export function buildAnnouncementDocument(input: {
       position: { x: 72, y: 96, w: highlight.length * 20 + 64, h: 72 },
       fill: textColor === "#ffffff" ? "rgba(255,255,255,0.18)" : "rgba(10,10,11,0.12)",
       borderRadius: 36,
+      shadow: { color: "rgba(0,0,0,0.2)", blur: 10, offsetX: 0, offsetY: 4 },
     });
     layers.push({
       kind: "text",
@@ -114,6 +120,8 @@ export function buildAnnouncementDocument(input: {
     align: "left",
     maxLines: 5,
   });
+
+  if (input.logo) layers.push(...buildLogoBadgeLayers(input.logo.dataUri));
 
   return {
     id: input.id,
